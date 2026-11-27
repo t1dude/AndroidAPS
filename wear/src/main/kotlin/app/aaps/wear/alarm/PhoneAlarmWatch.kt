@@ -18,7 +18,7 @@ import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.wear.R
-import dev.zacsweers.metro.AppScope
+import app.aaps.wear.di.WearScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 
@@ -40,7 +40,7 @@ import dev.zacsweers.metro.SingleIn
  * While the watch is in Do Not Disturb and the phone's "Override Do Not Disturb mode" is off, the notification
  * only vibrates, as the phone's alarm does then, see [DoNotDisturbRule].
  */
-@SingleIn(AppScope::class)
+@SingleIn(WearScope::class)
 @Inject
 class PhoneAlarmWatch(
     private val context: Context,

@@ -346,8 +346,6 @@ fun OverviewScreenCircle(
             cobText = cobUiState.text,
             timeLabelsOnLastGraphOnly = true,
             showTreatmentBelt = false,
-            iobGraphBasalFraction = CIRCLE_IOB_GRAPH_BASAL_FRACTION,
-            showIobGraphLabel = false,
             horizontalPadding = AapsSpacing.small,
             circleStyle = true,
             graphsBackground = Modifier
@@ -435,9 +433,6 @@ private fun HomePanel(
 
 /** On a wide screen the graphs open showing 12 hours instead of 6. */
 private const val WIDE_VISIBLE_MINUTES = 720.0
-
-/** In the IOB graph basal gets the top 30 %, IOB, bolus and SMB the other 70 %. */
-private const val CIRCLE_IOB_GRAPH_BASAL_FRACTION = 0.3
 
 /**
  * A pill with an icon and a value. [label] is not shown, only read out by a screen reader.

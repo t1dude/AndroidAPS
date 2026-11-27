@@ -22,9 +22,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.interfaces.overview.graph.BgInfoData
 import app.aaps.core.interfaces.overview.graph.BgRange
@@ -53,6 +55,10 @@ import kotlin.math.sqrt
  * @param softColors Use the softer colors of the glucose circle watchface (Circle home screen).
  * @param textReferenceSize The circle size the text is made for. When set, the text inside scales
  *   with [size] and ignores the system font size, so it always fits in the ring.
+ * @param updateProgress How far the calculation after this reading has got, 0 to 1, or 0 when nothing
+ *   is being calculated. While it runs, a thin neutral ring inside the BG ring grows clockwise from the
+ *   top: it tells when IOB, COB and the predictions catch up with this reading. Inside, not outside,
+ *   where the trend triangles are; neutral, not in the BG colour, so it is not read as range or trend.
  *
  * @see BgInfoSectionInRangePreview
  * @see BgInfoSectionHighPreview
@@ -67,7 +73,8 @@ fun BgInfoSection(
     size: Dp = AapsSpacing.bgCircleSize * LocalAapsScale.current,
     showTimeAgo: Boolean = true,
     softColors: Boolean = false,
-    textReferenceSize: Dp? = null
+    textReferenceSize: Dp? = null,
+    updateProgress: Float = 0f
 ) {
     val density = LocalDensity.current
     val textDensity = if (textReferenceSize != null) Density(density.density * (size / textReferenceSize), fontScale = 1f) else density
@@ -92,6 +99,9 @@ fun BgInfoSection(
     val bgColor = if (softColors) bgInfo.bgRange.toSoftColor() else bgInfo.bgRange.toColor()
     val ringColor = bgColor.copy(alpha = 0.3f)
     val ringStrokeWidth = AapsSpacing.bgRingStrokeWidth * LocalAapsScale.current
+    val progressStrokeWidth = UPDATE_RING_WIDTH * LocalAapsScale.current
+    val progressGap = UPDATE_RING_GAP * LocalAapsScale.current
+    val progressColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     // High/low is the colour and an old reading is struck through, so the description says both.
     val a11yDescription = bgSpokenDescription(
@@ -181,19 +191,35 @@ fun BgInfoSection(
                     }
                 }
             }
+
+            // Update progress: a thin ring inside the BG ring, growing clockwise from the top
+            if (updateProgress > 0f) {
+                val inset = strokeWidth + progressGap.toPx() + progressStrokeWidth.toPx() / 2
+                val diameter = size.toPx() - 2 * inset
+                drawArc(
+                    color = progressColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * updateProgress.coerceAtMost(1f),
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = Size(diameter, diameter),
+                    style = Stroke(width = progressStrokeWidth.toPx(), cap = StrokeCap.Round)
+                )
+            }
         }
 
         // Center content: delta on top, BG value, time ago below
         LinesInsideRing(
             circleSize = size,
-            ringStrokeWidth = ringStrokeWidth,
+            ringStrokeWidth = ringStrokeWidth + progressGap + progressStrokeWidth,
             // textDensity: with textReferenceSize the text grows and shrinks with the circle (Circle home screen)
             delta = {
                 CompositionLocalProvider(LocalDensity provides textDensity) {
                     bgInfo.deltaText?.let { delta ->
                         Text(
                             text = delta,
-                            style = AapsTheme.typography.bgSecondary,
+                            // Left to right also in a right-to-left language, or "+0.4" shows as "0.4+"
+                            style = AapsTheme.typography.bgSecondary.copy(textDirection = TextDirection.Ltr),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -365,3 +391,9 @@ internal fun TrendArrow.toArcIndicator(): ArcIndicator? {
         TrendArrow.TRIPLE_DOWN     -> ArcIndicator(centerAngle = 90f, sweepAngle = sweepAngle, triangleCount = 3)
     }
 }
+
+/** Width of the update progress ring inside the BG ring. */
+private val UPDATE_RING_WIDTH = 2.dp
+
+/** Space between the BG ring and the update progress ring, so the two read as separate things. */
+private val UPDATE_RING_GAP = 2.dp

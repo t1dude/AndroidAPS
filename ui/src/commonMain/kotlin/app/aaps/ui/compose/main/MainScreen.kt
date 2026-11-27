@@ -67,6 +67,7 @@ import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
 import app.aaps.ui.compose.aboutDialog.AboutAlertDialog
+import app.aaps.ui.compose.loan.PhoneLoanBanner
 import app.aaps.ui.compose.aboutDialog.AboutDialogData
 import app.aaps.ui.compose.maintenance.ImportSource
 import app.aaps.ui.compose.maintenance.MaintenanceDialogs
@@ -411,6 +412,8 @@ fun MainScreen(
                                     // Like End scene: a client's buttons ask the master, which needs the connection.
                                     controlsEnabled = masterReachable
                                 )
+                                // AAPS on watch: who has the pump, Start and Take Back. Not on a client: it has no pump.
+                                if (!mainViewModel.config.AAPSCLIENT) PhoneLoanBanner()
                             },
                             paddingValues = contentPadding,
                             fabBottomOffset = when {

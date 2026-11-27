@@ -21,6 +21,7 @@ import app.aaps.core.interfaces.concurrent.withLock
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.AlarmSound
@@ -135,7 +136,9 @@ class CommandQueueImplementation(
     private val appScope: CoroutineScope,
     private val bolusProgressData: BolusProgressData,
     private val smbPause: SmbPause,
-    private val uiInteraction: () -> UiInteraction
+    private val uiInteraction: () -> UiInteraction,
+    // AAPS on watch: no command reaches the pump while the watch has it
+    private val pumpOwnership: PumpOwnership
 ) : CommandQueue {
 
     private val queue = ArrayDeque<Command>()
@@ -202,6 +205,11 @@ class CommandQueueImplementation(
 
     private suspend fun onProfileChanged(silent: Boolean = false) {
         if (config.AAPSCLIENT) return // Effective profileswitch should be synced over NS, do not create EffectiveProfileSwitch here
+        // The watch has the pump (AAPS on watch): it sets the profile itself, and its switches arrive here as records
+        if (!pumpOwnership.mayCommandPump) {
+            aapsLogger.debug(LTag.PROFILE, "onProfileChanged: the pump is on the watch, nothing is set here")
+            return
+        }
         aapsLogger.debug(LTag.PROFILE, "onProfileChanged (silent=$silent)")
         // Exceptions are handled by collectResilient at the call site; here we only guard the hang vector.
         profileFunction.getRequestedProfile()?.let {
@@ -495,6 +503,13 @@ class CommandQueueImplementation(
     }
 
     private fun add(command: Command) {
+        // The gate (AAPS on watch): while the other device has the pump, a command never waits here. Its caller
+        // hears at once that it was not given.
+        if (!pumpOwnership.allows(command)) {
+            aapsLogger.debug(LTag.PUMPQUEUE, "Refused, the pump is on the other device: " + command::class.simpleName + " - " + command.log())
+            command.cancel(ImplementationStrings.pump_on_other_device, success = false)
+            return
+        }
         instanceLock.withLock {
             aapsLogger.debug(LTag.PUMPQUEUE, "Adding: " + command::class.simpleName + " - " + command.log())
             queueLock.withLock { queue.add(command) }
@@ -503,7 +518,20 @@ class CommandQueueImplementation(
 
     override fun pickup() {
         val picked = instanceLock.withLock {
-            queueLock.withLock { queue.removeFirstOrNull().also { performing = it } }
+            queueLock.withLock {
+                // A command that waited while the pump went to the other device does not run
+                while (true) {
+                    val next = queue.removeFirstOrNull() ?: break
+                    if (pumpOwnership.allows(next)) {
+                        performing = next
+                        return@withLock next
+                    }
+                    aapsLogger.debug(LTag.PUMPQUEUE, "Dropped, the pump is on the other device: " + next::class.simpleName)
+                    next.cancel(ImplementationStrings.pump_on_other_device, success = false)
+                }
+                performing = null
+                null
+            }
         }
         picked?.let { watchForStuck(it) }
     }

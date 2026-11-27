@@ -1,5 +1,6 @@
 package app.aaps.plugins.aps.loop
 
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.DS
@@ -80,6 +81,9 @@ class LoopPluginTest : TestBaseWithProfile() {
     @Mock lateinit var runningModeReconciler: RunningModeReconciler
     @Mock lateinit var smbPause: SmbPause
 
+    /** The phone has the pump: the loop runs. */
+    private val pumpOwnership: PumpOwnership = mock { on { mayCommandPump } doReturn true }
+
     private lateinit var loopPlugin: LoopPlugin
     private val testScope = CoroutineScope(Dispatchers.Unconfined)
 
@@ -103,7 +107,7 @@ class LoopPluginTest : TestBaseWithProfile() {
         // The shared test base hands out a plain `() -> PumpEnactResult`, which other tests rely on;
         // LoopPlugin takes Metro's Provider, so it is adapted here rather than changing the base.
         persistenceLayer, notificationManager, { pumpEnactResultProvider() },
-        pumpStatusProvider, ch, loopNotifier, runningModeReconciler, smbPause, testScope
+        pumpStatusProvider, ch, loopNotifier, runningModeReconciler, smbPause, pumpOwnership, testScope
     )
 
     /**

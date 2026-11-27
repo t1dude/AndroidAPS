@@ -88,7 +88,11 @@ dependencies {
     implementation(project(":plugins:automation"))
 
     implementation(project(":pump:virtual"))
+    // AAPS on watch: the pumps the watch can take from the phone
     implementation(project(":pump:medtrum"))
+    implementation(project(":pump:omnipod:common"))
+    implementation(project(":pump:omnipod:dash"))
+    implementation(project(":pump:omnipod:omnipod5"))
 
     implementation(libs.androidx.core)
     implementation(libs.androidx.work.runtime)

@@ -72,7 +72,7 @@ class OmnipodDashTimeChangeTest : TestBaseWithProfile() {
     fun setup() = runBlocking<Unit> {
         plugin = OmnipodDashPumpPlugin(
             logger, rh, preferences, queue, manager, state, history, sync, rxBus,
-            aapsSchedulers, mock(), notificationManager, pumpEnactResultProvider, mock(), mock(), mock(), mock()
+            aapsSchedulers, mock(), notificationManager, pumpEnactResultProvider, mock(), mock(), mock(), mock(), mock()
         )
         whenever(state.isPodRunning).thenReturn(true)
         whenever(state.isActivationCompleted).thenReturn(true)
@@ -246,7 +246,7 @@ class OmnipodDashTimeChangeTest : TestBaseWithProfile() {
         zone = zone.copy(offset = zone.offset - 3600000)
         plugin = OmnipodDashPumpPlugin(
             aapsLogger, rh, preferences, queue, manager, state, history, sync, rxBus,
-            aapsSchedulers, mock(), notificationManager, pumpEnactResultProvider, mock(), mock(), mock(), mock()
+            aapsSchedulers, mock(), notificationManager, pumpEnactResultProvider, mock(), mock(), mock(), mock(), mock()
         )
         plugin.checkTimeChange()
         verify(queue, times(2)).customCommand(any<CommandHandleTimeChange>())

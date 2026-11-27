@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="executing_right_now">Command is executed right now</string>
+    <string name="pump_on_other_device">The pump is on the watch now. This phone does not send commands to it.</string>
     <string name="smb_being_delivered">An SMB is being delivered right now. Try again when it has finished.</string>
     <string name="basal_value_below_minimum">Basal value below minimum. Profile not set!</string>
     <string name="concentration_change_failed_title">Insulin change failed</string>
@@ -118,4 +119,13 @@
     <string name="google_drive_download_error">Error downloading file: %1$s</string>
     <string name="google_drive_authorized">Google Drive Authorized</string>
     <string name="google_drive_reauth_required">Please clear settings and re-authorize Google Drive</string>
+    <!-- AAPS on watch, the phone's side -->
+    <string name="loan_watch_did_not_confirm">The watch did not confirm that it has the pump. If the watch is off or lost, take the pump back on this phone.</string>
+    <string name="loan_no_updates">No updates from the watch for 30 minutes. Check that the watch is looping.</string>
+    <string name="loan_watch_stopped">AAPS on watch stopped. Nobody is looping. Take the pump back on this phone, or start again on the watch.</string>
+    <string name="loan_cant_reach_pump">This phone can not reach the pump to take it back. Bring the phone close to the pump. Until then nobody is looping: the pump runs the last temp basal (30 minutes at most) and then the scheduled basal.</string>
+    <string name="loan_state_unreadable">AAPS can not tell if the watch has the pump. This phone sends no commands to the pump until you take it back.</string>
+    <string name="loan_other_controller">The watch used the pump after this phone took it back. The insulin it gave was checked again.</string>
+    <string name="loan_audit_booked" comment="%1$s=insulin with unit, for example 0.80 U">The pump gave %1$s more than the records of the watch show. It is booked as a bolus, so IOB counts it.</string>
+    <string name="loan_audit_bolus_note">AAPS on watch: insulin the pump gave that the records did not show</string>
 </resources>

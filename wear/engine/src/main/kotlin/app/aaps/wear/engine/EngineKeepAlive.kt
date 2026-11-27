@@ -8,7 +8,6 @@ import android.os.PowerManager
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.implementation.receivers.KeepAliveCheck
-import app.aaps.wear.engine.medtrum.MedtrumWatchLink
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -41,7 +40,7 @@ class EngineKeepAlive(
     private val context: Context,
     private val aapsLogger: AAPSLogger,
     private val keepAliveCheck: KeepAliveCheck,
-    private val link: MedtrumWatchLink
+    private val link: EngineLog
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

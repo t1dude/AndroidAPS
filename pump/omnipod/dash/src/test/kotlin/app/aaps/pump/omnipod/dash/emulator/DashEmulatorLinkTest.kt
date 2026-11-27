@@ -1,5 +1,6 @@
 package app.aaps.pump.omnipod.dash.emulator
 
+import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.pump.emulator.EmulatedCommand
 import app.aaps.core.interfaces.pump.emulator.EmulatorSpeed
@@ -68,7 +69,7 @@ class DashEmulatorLinkTest {
 
         emulator = PodEmulator(aapsLogger)
         transport = OmnipodEmulatorTransport(emulator, aapsLogger, config).apply { speed = EmulatorSpeed.FAST }
-        manager = OmnipodDashBleManagerImpl(aapsLogger, podState, config, transport, transport)
+        manager = OmnipodDashBleManagerImpl(aapsLogger, podState, config, transport, transport, mock(), DashLoanGuard())
     }
 
     @Test

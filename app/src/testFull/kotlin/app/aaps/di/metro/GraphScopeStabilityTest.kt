@@ -183,6 +183,7 @@ class GraphScopeStabilityTest {
             "pairingOfferPublisher",
             "passwordCheck",
             "persistenceLayer",
+            "phoneLoanCoordinator",
             "pluginPermissions",
             "pluginStore",
             "preferences",

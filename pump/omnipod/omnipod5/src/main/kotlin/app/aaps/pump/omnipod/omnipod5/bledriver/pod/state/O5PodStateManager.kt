@@ -389,6 +389,18 @@ interface O5PodStateManager {
      * @return true when the state in memory was dropped, so the pod can be another one now
      */
     fun reloadIfChangedOutside(): Boolean = false
+
+    /**
+     * AAPS on watch: true while this device lent the pod to the other device. It is saved with the pod state,
+     * and no session with the pod starts while it is set.
+     */
+    var isLentAway: Boolean
+
+    /** AAPS on watch: the pod state as text for the other device (with [isLentAway] false). */
+    fun exportForHandover(): String
+
+    /** AAPS on watch: takes the pod state the other device exported. False when the text can not be read. */
+    fun importFromHandover(text: String): Boolean
 }
 
 /**
@@ -396,6 +408,12 @@ interface O5PodStateManager {
  * [PersistedO5PodStateManager] for that; this is mainly useful for tests.
  */
 class InMemoryO5PodStateManager : O5PodStateManager {
+
+    @Volatile override var isLentAway: Boolean = false
+
+    // A pod state that is not saved can not be handed to another device
+    override fun exportForHandover(): String = throw UnsupportedOperationException("An in-memory pod state can not be handed over")
+    override fun importFromHandover(text: String): Boolean = false
 
     @Volatile override var bluetoothConnectionState: O5PodStateManager.BluetoothConnectionState =
         O5PodStateManager.BluetoothConnectionState.DISCONNECTED

@@ -1,5 +1,7 @@
 package app.aaps.pump.omnipod.omnipod5.bledriver.comm
 
+import app.aaps.pump.omnipod.omnipod5.handover.O5LoanGuard
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
@@ -44,8 +46,17 @@ class O5BleManagerImpl @Inject constructor(
     private val config: Config,
     private val radio: O5Radio,
     secureO5RegistrationStorage: SecureO5RegistrationStorage,
-    private val p256KeyGenerator: P256KeyGenerator
+    private val p256KeyGenerator: P256KeyGenerator,
+    private val dateUtil: DateUtil,
+    private val loanGuard: O5LoanGuard
 ) : SharedBleManager(aapsLogger, radio.deviceManager), O5BleManager {
+
+    // AAPS on watch, see OmnipodLoanGuard
+    override val sessionsRefused: Boolean get() = podState.isLentAway
+
+    override fun onResynchronization() = loanGuard.onResynchronization(dateUtil.now())
+
+    override fun onSessionWithoutResynchronization() = loanGuard.onSessionEstablished()
 
     init {
         secureO5RegistrationStorage.loadAndInstallAll()

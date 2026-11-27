@@ -1,5 +1,8 @@
 package app.aaps.pump.omnipod.dash
 
+import app.aaps.pump.omnipod.dash.handover.DashHandover
+import app.aaps.core.interfaces.handover.PumpHandover
+import app.aaps.core.interfaces.handover.LoanRefusal
 import android.os.Handler
 import android.os.HandlerThread
 import androidx.annotation.VisibleForTesting
@@ -147,7 +150,8 @@ class OmnipodDashPumpPlugin(
     private val bolusProgressData: BolusProgressData,
     private val dashHistoryDatabase: DashHistoryDatabase,
     private val protectionCheck: app.aaps.core.interfaces.protection.ProtectionCheck,
-    private val blePreCheck: app.aaps.core.interfaces.pump.BlePreCheck
+    private val blePreCheck: app.aaps.core.interfaces.pump.BlePreCheck,
+    private val handover: DashHandover
 ) : PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
@@ -165,10 +169,26 @@ class OmnipodDashPumpPlugin(
         DashStringNonPreferenceKey.entries,
     aapsLogger, rh, preferences, commandQueue, notificationManager
 ),
-    Pump, OmnipodDash, OwnDatabasePlugin, PluginConstraints {
+    Pump, OmnipodDash, OwnDatabasePlugin, PluginConstraints, PumpHandover {
 
     @Volatile var bolusCanceled = false
     @Volatile var bolusDeliveryInProgress = false
+
+    // AAPS on watch: see DashHandover
+
+    override val handoverDriver: PumpHandover.Driver = PumpHandover.Driver.OMNIPOD_DASH
+
+    override fun releaseRefusal(): LoanRefusal? = handover.releaseRefusal(bolusDeliveryInProgress)
+
+    override suspend fun release(): String? = handover.release()
+
+    override suspend fun take(session: String?): Boolean = handover.take(session)
+
+    override val isReleased: Boolean get() = podStateManager.isLentAway
+
+    override fun deliveredInsulin(): Double? = handover.deliveredInsulin()
+
+    override val otherControllerAt: StateFlow<Long?> get() = handover.guard.otherControllerAt
 
     private var handler: Handler? = null
     private var statusChecker: Runnable

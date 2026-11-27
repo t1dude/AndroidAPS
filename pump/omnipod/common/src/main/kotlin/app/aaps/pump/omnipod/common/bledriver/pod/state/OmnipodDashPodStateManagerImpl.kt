@@ -1039,6 +1039,28 @@ class OmnipodDashPodStateManagerImpl(
         }
     }
 
+    override var isLentAway: Boolean
+        get() = podState.lentAway
+        set(value) {
+            podState.lentAway = value
+            store()
+        }
+
+    override fun exportForHandover(): String = gson.toJson(podState.copy(lentAway = false))
+
+    override fun importFromHandover(text: String): Boolean {
+        val imported = try {
+            gson.fromJson(text, PodState::class.java)
+        } catch (ex: Exception) {
+            logger.error(LTag.PUMPCOMM, "AAPS on watch: the pod state can not be read", ex)
+            null
+        } ?: return false
+        if (imported.ltk == null || imported.bluetoothAddress == null) return false
+        podState = imported.copy(lentAway = false)
+        store()
+        return true
+    }
+
     override fun reloadIfChangedOutside(): Boolean = synchronized(this) {
         if (_podState == null || preferences.getIfExists(DashStringNonPreferenceKey.PodState) == lastStored) return false
         logger.info(LTag.PUMPCOMM, "Pod state was written from outside, loading it again")
@@ -1076,6 +1098,8 @@ class OmnipodDashPodStateManagerImpl(
         var bluetoothAddress: String? = null,
         var ltk: ByteArray? = null,
         var eapAkaSequenceNumber: Long = 1,
+        // AAPS on watch: this device lent the pod to the other device
+        var lentAway: Boolean = false,
         var timeZone: String? = null, // TimeZone ID (e.g. "Europe/Amsterdam")
         var timeZoneOffset: Int? = null,
         var timeZoneUpdated: Long? = null,

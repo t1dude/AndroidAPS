@@ -12,7 +12,6 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventLoopUpdateGui
 import app.aaps.plugins.aps.loop.events.EventLoopSetLastRunGui
-import app.aaps.wear.engine.medtrum.MedtrumWatchLink
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -40,7 +39,7 @@ class EngineReporter(
     private val context: Context,
     private val rxBus: RxBus,
     private val loop: Loop,
-    private val link: MedtrumWatchLink,
+    private val link: EngineLog,
     private val activePlugin: ActivePlugin,
     private val profileFunction: ProfileFunction,
     private val commandQueue: CommandQueue,

@@ -74,7 +74,8 @@ class OmnipodDashPumpPluginStateTest {
             bolusProgressData = mock<BolusProgressData>(),
             dashHistoryDatabase = mock<DashHistoryDatabase>(),
             protectionCheck = mock<ProtectionCheck>(),
-            blePreCheck = mock<BlePreCheck>()
+            blePreCheck = mock<BlePreCheck>(),
+            handover = mock()
         )
     }
 

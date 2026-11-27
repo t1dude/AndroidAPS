@@ -51,10 +51,6 @@ class MedtrumComposeContent(
         var dialogTitle by remember { mutableStateOf("") }
         var dialogMessage by remember { mutableStateOf("") }
         var showUnpairConfirm by remember { mutableStateOf(false) }
-        var showSendSnapshotConfirm by remember { mutableStateOf(false) }
-        var showMoveToWatchConfirm by remember { mutableStateOf(false) }
-        var showTakeInConfirm by remember { mutableStateOf(false) }
-        var restoreOffer by remember { mutableStateOf<MedtrumOverviewEvent.OfferRestoreMode?>(null) }
 
         // Toolbar configuration
         val overviewNavIcon: @Composable () -> Unit = {
@@ -105,10 +101,6 @@ class MedtrumComposeContent(
                     }
 
                     is MedtrumOverviewEvent.ConfirmUnpair      -> showUnpairConfirm = true
-                    is MedtrumOverviewEvent.ConfirmSendSnapshot       -> showSendSnapshotConfirm = true
-                    is MedtrumOverviewEvent.ConfirmMoveSessionToWatch -> showMoveToWatchConfirm = true
-                    is MedtrumOverviewEvent.ConfirmTakeSessionIn      -> showTakeInConfirm = true
-                    is MedtrumOverviewEvent.OfferRestoreMode          -> restoreOffer = event
                 }
             }
         }
@@ -130,57 +122,6 @@ class MedtrumComposeContent(
                     overviewViewModel.performUnpair()
                 },
                 onDismiss = { showUnpairConfirm = false }
-            )
-        }
-
-        if (showMoveToWatchConfirm) {
-            OkCancelDialog(
-                title = stringResource(MedtrumR.string.handover_test_move_to_watch),
-                message = stringResource(MedtrumR.string.handover_test_move_to_watch_confirm),
-                onConfirm = {
-                    showMoveToWatchConfirm = false
-                    overviewViewModel.performMoveSessionToWatch()
-                },
-                onDismiss = { showMoveToWatchConfirm = false }
-            )
-        }
-
-        if (showSendSnapshotConfirm) {
-            OkCancelDialog(
-                title = stringResource(MedtrumR.string.handover_test_send_snapshot),
-                message = stringResource(MedtrumR.string.handover_test_send_snapshot_confirm),
-                onConfirm = {
-                    showSendSnapshotConfirm = false
-                    overviewViewModel.performSendSnapshot()
-                },
-                onDismiss = { showSendSnapshotConfirm = false }
-            )
-        }
-
-        if (showTakeInConfirm) {
-            OkCancelDialog(
-                title = stringResource(MedtrumR.string.handover_test_take_in),
-                message = stringResource(MedtrumR.string.handover_test_take_in_confirm),
-                onConfirm = {
-                    showTakeInConfirm = false
-                    overviewViewModel.performTakeSessionIn()
-                },
-                onDismiss = { showTakeInConfirm = false }
-            )
-        }
-
-        restoreOffer?.let { offer ->
-            OkCancelDialog(
-                title = offer.title,
-                message = stringResource(MedtrumR.string.handover_test_restore_mode, offer.message, offer.modeName),
-                onConfirm = {
-                    restoreOffer = null
-                    overviewViewModel.restoreMode(offer.mode)
-                },
-                onDismiss = {
-                    restoreOffer = null
-                    overviewViewModel.keepLoopOff()
-                }
             )
         }
 

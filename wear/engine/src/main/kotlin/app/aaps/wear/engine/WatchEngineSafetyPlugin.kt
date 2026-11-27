@@ -20,11 +20,11 @@ import dev.zacsweers.metro.binding
 /**
  * The limits of the AAPS engine on the watch, whatever the phone's settings say. Always on.
  *
- * - **Temp basals of [MAX_TEMP_BASAL_MINUTES] at most.** The phone never takes the patch back by itself, so a
- *   watch that dies leaves its last temp basal running. The loop asks for a zero temp of 120 minutes when the
- *   glucose goes low; short ones mean the profile basal again within half an hour.
- * - **LGS only** (step 4 of the plan): the loop may lower the basal and stop it, never give more. It goes when
- *   closed loop is allowed on the watch (step 5).
+ * - **Temp basals of [MAX_TEMP_BASAL_MINUTES] at most** (user decision 14). The phone never takes the pump back
+ *   by itself, so a watch that dies leaves its last temp basal running. The loop asks for a zero temp of 120
+ *   minutes when the glucose goes low; short ones mean the profile basal again within half an hour.
+ *
+ * The watch runs the phone's mode, closed loop with SMB or LGS (user decision 13).
  */
 @ContributesIntoMap(AppScope::class, binding = binding<PluginBase>())
 @IntKey(447)
@@ -38,7 +38,7 @@ class WatchEngineSafetyPlugin(
     pluginDescription = PluginDescription()
         .mainType(PluginType.CONSTRAINTS)
         .pluginName(TextRef.Literal("Watch engine limits"))
-        .description(TextRef.Literal("Short temp basals, LGS only"))
+        .description(TextRef.Literal("Temp basals of 30 minutes at most"))
         .enforce(EnforcedState.Enabled)
         .showInList { false },
     aapsLogger = aapsLogger,
@@ -48,9 +48,6 @@ class WatchEngineSafetyPlugin(
 
     override fun applyTempBasalDurationConstraints(minutes: Constraint<Int>): Constraint<Int> =
         minutes.setIfSmaller(MAX_TEMP_BASAL_MINUTES, "The watch sets temp basals of $MAX_TEMP_BASAL_MINUTES minutes at most", this)
-
-    override fun isLgsForced(value: Constraint<Boolean>): Constraint<Boolean> =
-        value.set(true, "The watch runs LGS only", this)
 
     companion object {
 

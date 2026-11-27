@@ -1,5 +1,6 @@
 package app.aaps.di.metro
 
+import app.aaps.implementation.handover.PhoneLoanCoordinator
 import android.content.Context
 import androidx.work.WorkManager
 import app.aaps.core.interfaces.alerts.EatReminder
@@ -481,6 +482,9 @@ interface AppRootGraph : MetroViewModelMultibindings {
     /** Running-mode helpers, from commonMain. `MainApp` reads the reconciler. */
     val runningModeReconciler: RunningModeReconciler
     val runningModeExpiryJob: RunningModeExpiryJob
+
+    /** AAPS on watch: the phone's side of a loan of the pump to the watch. `MainApp` starts it. */
+    val phoneLoanCoordinator: PhoneLoanCoordinator
 
     /**
      * The openAPS pieces.

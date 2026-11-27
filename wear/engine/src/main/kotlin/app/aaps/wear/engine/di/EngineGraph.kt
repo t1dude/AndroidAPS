@@ -13,17 +13,23 @@ import app.aaps.core.interfaces.di.FeatureMemberInjectors
 import app.aaps.core.interfaces.di.MetroMemberInjector
 import app.aaps.core.interfaces.di.NotNSClient
 import app.aaps.core.interfaces.di.PumpDriver
+import app.aaps.core.interfaces.handover.NoPhoneLoan
+import app.aaps.core.interfaces.handover.PhoneLoan
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.pump.PumpSync
+import app.aaps.core.interfaces.pump.emulator.PumpEmulators
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.di.CoreObjectsGraph
 import app.aaps.core.objects.workflow.MetroWorkerCreator
 import app.aaps.core.objects.workflow.WorkerKey
 import app.aaps.database.di.DatabaseConfig
+import app.aaps.implementation.handover.PhoneLoanCoordinator
+import app.aaps.implementation.handover.PhonePumpOwnership
 import app.aaps.implementation.maintenance.PreferenceImportApplier
 import app.aaps.implementation.plugin.PluginStore
 import app.aaps.implementation.resources.ResourceHelperImpl
@@ -41,7 +47,9 @@ import app.aaps.wear.engine.CompanionLink
 import app.aaps.wear.engine.EngineBuildInfo
 import app.aaps.wear.engine.EngineKeepAlive
 import app.aaps.wear.engine.EngineReporter
-import app.aaps.wear.engine.medtrum.MedtrumWatchLink
+import app.aaps.wear.engine.EngineLog
+import app.aaps.wear.engine.loan.EngineLoanHost
+import app.aaps.wear.engine.loan.WatchPumpOwnership
 import app.aaps.wear.engine.source.WatchG7SourcePlugin
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
@@ -50,6 +58,7 @@ import dev.zacsweers.metro.IntoMap
 import dev.zacsweers.metro.MembersInjector
 import dev.zacsweers.metro.Multibinds
 import dev.zacsweers.metro.Provides
+import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metrox.viewmodel.MetroViewModelMultibindings
 import kotlinx.coroutines.CoroutineScope
 import kotlin.reflect.KClass
@@ -68,7 +77,10 @@ import kotlin.reflect.KClass
         HistoryViewModel::class, // the history browser
         SmsCommunicatorPlugin::class, // SMS commands
         FabricPrivacyImpl::class, // Firebase, which the watch does not set up: WatchFabricPrivacy instead
-        WidgetUpdaterImpl::class // home screen widgets, which the watch does not have: WatchWidgetUpdater instead
+        WidgetUpdaterImpl::class, // home screen widgets, which the watch does not have: WatchWidgetUpdater instead
+        // AAPS on watch: the phone's side of a loan. The watch has its own gate, WatchPumpOwnership (see below)
+        PhonePumpOwnership::class,
+        PhoneLoanCoordinator::class
     ]
 )
 interface EngineGraph : MetroViewModelMultibindings {
@@ -95,7 +107,9 @@ interface EngineGraph : MetroViewModelMultibindings {
     val preferences: Preferences
     val rxBus: RxBus
     val aapsLogger: AAPSLogger
-    val medtrumWatchLink: MedtrumWatchLink
+    val engineLog: EngineLog
+    val pumpOwnership: PumpOwnership
+    val engineLoanHost: EngineLoanHost
     val watchG7Source: WatchG7SourcePlugin
 
     // What `WatchEngine.start` runs, as `MainApp` does on the phone
@@ -138,6 +152,15 @@ interface EngineGraph : MetroViewModelMultibindings {
         objectives.toList().sortedBy { it.first }.map { it.second }
 
     @Provides fun bgQualityCheck(plugin: BgQualityCheckPlugin): BgQualityCheck = plugin
+
+    /** The Omnipod drivers ask for it. The watch never emulates a pump: a new holder, as the phone's production one. */
+    @Provides @SingleIn(AppScope::class) fun pumpEmulators(): PumpEmulators = PumpEmulators()
+
+    /** The phone's overview banner is in the engine's graph too; on the watch there is no phone loan. */
+    @Provides @SingleIn(AppScope::class) fun phoneLoan(): PhoneLoan = NoPhoneLoan()
+
+    /** AAPS on watch: the engine may command the pump only while the watch holds it. */
+    @Provides fun bindPumpOwnership(ownership: WatchPumpOwnership): PumpOwnership = ownership
 
     @DependencyGraph.Factory
     fun interface Factory {

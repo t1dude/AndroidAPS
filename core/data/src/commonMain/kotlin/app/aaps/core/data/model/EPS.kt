@@ -3,7 +3,9 @@ package app.aaps.core.data.model
 import app.aaps.core.data.model.data.Block
 import app.aaps.core.data.model.data.TargetBlock
 import app.aaps.core.data.time.systemUtcOffsetAt
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class EPS(
     override var id: Long = 0,
     override var version: Int = 0,

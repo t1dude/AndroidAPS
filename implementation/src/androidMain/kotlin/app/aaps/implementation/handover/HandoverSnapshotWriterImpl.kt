@@ -42,7 +42,7 @@ class HandoverSnapshotWriterImpl(
     private val aapsLogger: AAPSLogger
 ) : HandoverSnapshotWriter {
 
-    override suspend fun write(path: String, pumpSession: String): Boolean = withContext(aapsIoDispatcher) {
+    override suspend fun write(path: String, pumpSession: String, extraManifest: Map<String, String>): Boolean = withContext(aapsIoDispatcher) {
         val target = File(path)
         val databaseCopy = File(target.parentFile, target.name + ".db")
         runCatching {
@@ -64,7 +64,7 @@ class HandoverSnapshotWriterImpl(
                 HandoverSnapshot.KEY_BUILD_VERSION to config.BUILD_VERSION,
                 HandoverSnapshot.KEY_CREATED_AT to now.toString(),
                 HandoverSnapshot.KEY_ENGINEERING_MODE to config.isEngineeringMode().toString()
-            ) + pumpIdentity()?.toManifest().orEmpty()
+            ) + pumpIdentity()?.toManifest().orEmpty() + extraManifest
             ZipOutputStream(target.outputStream().buffered()).use { zip ->
                 zip.putText(HandoverSnapshot.MANIFEST, HandoverSnapshot.encodeLines(manifest))
                 zip.putText(HandoverSnapshot.SETTINGS, HandoverSnapshot.encodeLines(settings))

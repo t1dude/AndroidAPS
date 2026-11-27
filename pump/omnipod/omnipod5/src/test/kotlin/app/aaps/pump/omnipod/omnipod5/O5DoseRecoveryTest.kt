@@ -141,7 +141,7 @@ class O5DoseRecoveryTest : TestBaseWithProfile() {
 
     private fun newPlugin() = O5PumpPlugin(
             aapsLogger, rh, preferences, queue, ble, state, history, sync,
-            notificationManager, pumpEnactResultProvider, progress, protection, preCheck, config, historyDatabase
+            notificationManager, pumpEnactResultProvider, progress, protection, preCheck, config, historyDatabase, mock()
         )
 
     private fun status(sequence: Int, delivery: DeliveryStatus, remaining: Int = 0): DefaultStatusResponse {

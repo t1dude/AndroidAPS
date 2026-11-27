@@ -1,8 +1,10 @@
 package app.aaps.pump.omnipod.common.bledriver.comm
 
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.pump.omnipod.common.handover.OmnipodLoanGuard
 import app.aaps.pump.omnipod.common.bledriver.comm.exceptions.ConnectException
 import app.aaps.pump.omnipod.common.bledriver.comm.interfaces.device.BleDeviceManager
 import app.aaps.pump.omnipod.common.bledriver.comm.interfaces.scan.PodScanner
@@ -22,7 +24,16 @@ class OmnipodDashBleManagerImpl(
     private val config: Config,
     private val bleConnectionFactory: BleConnectionFactory,
     bleDeviceManager: BleDeviceManager,
+    private val dateUtil: DateUtil,
+    private val loanGuard: OmnipodLoanGuard
 ) : SharedBleManager(aapsLogger, bleDeviceManager) {
+
+    // AAPS on watch, see OmnipodLoanGuard
+    override val sessionsRefused: Boolean get() = podState.isLentAway
+
+    override fun onResynchronization() = loanGuard.onResynchronization(dateUtil.now())
+
+    override fun onSessionWithoutResynchronization() = loanGuard.onSessionEstablished()
 
     override val bluetoothAddress: String?
         get() = podState.bluetoothAddress

@@ -540,6 +540,28 @@ class PersistedO5PodStateManager @Inject constructor(
         }
     }
 
+    override var isLentAway: Boolean
+        get() = podState.lentAway
+        set(value) {
+            podState.lentAway = value
+            store()
+        }
+
+    override fun exportForHandover(): String = gson.toJson(podState.copy(lentAway = false))
+
+    override fun importFromHandover(text: String): Boolean {
+        val imported = try {
+            gson.fromJson(text, PodState::class.java)
+        } catch (ex: Exception) {
+            logger.error(LTag.PUMPCOMM, "AAPS on watch: the O5 pod state can not be read", ex)
+            null
+        } ?: return false
+        if (imported.ltk == null || imported.bluetoothAddress == null) return false
+        podState = imported.copy(lentAway = false)
+        store()
+        return true
+    }
+
     override fun reloadIfChangedOutside(): Boolean = synchronized(this) {
         if (_podState == null || preferences.getIfExists(O5StringNonPreferenceKey.PodState) == lastStored) return false
         logger.info(LTag.PUMPCOMM, "O5 Pod state was written from outside, loading it again")
@@ -573,6 +595,8 @@ class PersistedO5PodStateManager @Inject constructor(
         var ltk: ByteArray? = null,
         var msgSequenceNumber: Byte = 1,
         var eapAkaSequenceNumber: Long = 0,
+        // AAPS on watch: this device lent the pod to the other device
+        var lentAway: Boolean = false,
         var activationProgress: ActivationProgress = ActivationProgress.NOT_STARTED,
         var primePulseRate: Short? = null,
         var firstPrimeBolusVolume: Short? = null,

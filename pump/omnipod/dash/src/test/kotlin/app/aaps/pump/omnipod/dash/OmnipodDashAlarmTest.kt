@@ -1,5 +1,6 @@
 package app.aaps.pump.omnipod.dash
 
+import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.notifications.AlarmSound
 import app.aaps.core.interfaces.notifications.NotificationId
@@ -80,7 +81,7 @@ class OmnipodDashAlarmTest {
         val deviceManager: BleDeviceManager = mock()
         whenever(deviceManager.isBluetoothAvailable()).thenReturn(true)
         whenever(deviceManager.ensureBondedIfRequired(any())).thenReturn(true)
-        val bleManager = OmnipodDashBleManagerImpl(logger, podState, mock(), connectionFactory, deviceManager)
+        val bleManager = OmnipodDashBleManagerImpl(logger, podState, mock(), connectionFactory, deviceManager, mock(), DashLoanGuard())
         bleManager.connect().test().assertComplete().assertNoErrors()
         val schedulers = TestAapsSchedulers()
         val manager = OmnipodDashManagerImpl(logger, podState, bleManager, schedulers)
@@ -115,7 +116,8 @@ class OmnipodDashAlarmTest {
             bolusProgressData = mock(),
             dashHistoryDatabase = mock(),
             protectionCheck = mock(),
-            blePreCheck = mock()
+            blePreCheck = mock(),
+            handover = mock()
         )
 
         plugin.getPumpStatus("Refresh")

@@ -530,6 +530,8 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
         exportPasswordResetCheck()
         // The handover folder is part of the AAPS folder: an AAPS folder chosen before it existed gets it here
         fileListProvider.ensureHandoverDirExists()
+        // AAPS on watch: a loan of the pump that ran when the app stopped carries on
+        metroGraphs.phoneLoanCoordinator.start()
         config.initCompleted()
         rxBus.send(EventAppInitialized())
         aapsLogger.debug("doInit end")

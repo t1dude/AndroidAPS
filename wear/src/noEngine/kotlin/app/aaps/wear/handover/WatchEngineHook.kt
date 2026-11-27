@@ -1,5 +1,6 @@
 package app.aaps.wear.handover
 
+import app.aaps.core.interfaces.rx.weardata.EventData
 import android.content.Context
 import android.content.Intent
 import androidx.work.WorkerFactory
@@ -26,6 +27,14 @@ object WatchEngineHook {
     }
 
     fun isEngineActive(): Boolean = false
+
+    /** No engine: the watch's actions go to the phone. */
+    @Suppress("UNUSED_PARAMETER")
+    fun routesToEngine(data: EventData): Boolean = false
+
+    /** No engine: the phone's data is always shown. */
+    @Suppress("UNUSED_PARAMETER")
+    fun dropsPhoneData(data: EventData): Boolean = false
 
     /** No engine, no workers of its own: WorkManager builds whatever comes itself. */
     fun workerFactory(): WorkerFactory? = null

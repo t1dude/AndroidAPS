@@ -92,6 +92,8 @@ class DataLayerListenerServiceWear : WearableListenerService() {
         // touches the listeners, so it stays where the collector is.
         rxBus.toFlow(EventWearToMobile::class)
             .collectResilient(scope, aapsLogger, LTag.WEAR, start = CoroutineStart.UNDISPATCHED) {
+                // AAPS on watch: while the watch holds the pump, its actions go to the engine on the watch
+                if (WatchEngineHook.routesToEngine(it.payload)) return@collectResilient
                 withContext(Dispatchers.IO) { sendMessage(rxPath, it.payload.serialize()) }
             }
         rxBus.toFlow(EventWearDataToMobile::class)
@@ -145,7 +147,9 @@ class DataLayerListenerServiceWear : WearableListenerService() {
                 // went into the log file on every sync, and the type is logged by its handler anyway.
                 aapsLogger.debug(LTag.WEAR, "onMessageReceived: ${messageEvent.data.size}")
                 val command = EventData.deserialize(String(messageEvent.data))
-                rxBus.send(command.also { it.sourceNodeId = messageEvent.sourceNodeId })
+                // AAPS on watch: while the engine runs, the watch shows the engine's data, not the phone's
+                if (WatchEngineHook.dropsPhoneData(command)) aapsLogger.debug(LTag.WEAR, "onMessageReceived: ${command.javaClass.simpleName} from the phone not shown, the engine runs")
+                else rxBus.send(command.also { it.sourceNodeId = messageEvent.sourceNodeId })
                 // Use this sender
                 transcriptionNodeId = messageEvent.sourceNodeId
                 aapsLogger.debug(LTag.WEAR, "Updated node: $transcriptionNodeId")

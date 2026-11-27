@@ -47,16 +47,15 @@ data class MedtrumSession(val exportedAt: Long, val values: Map<String, String>)
     companion object {
 
         const val HEADER = "medtrum-session-1"
-        const val FILE_PREFIX = "Medtrum_session_"
 
         /**
-         * Everything that is moved. [MedtrumBooleanNonKey.SessionMovedAway], [MedtrumStringNonKey.ModeBeforeMoveOut]
-         * and [MedtrumIntNonKey.SyncedSequenceAtMoveOut] are about this device, not the patch.
+         * Everything that is moved. [MedtrumBooleanNonKey.SessionMovedAway] and [MedtrumIntNonKey.SyncedSequenceAtMoveOut]
+         * are about this device, not the patch.
          */
         val keys: List<NonPreferenceKey> =
             (MedtrumBooleanNonKey.entries - MedtrumBooleanNonKey.SessionMovedAway) +
                 MedtrumDoubleNonKey.entries + (MedtrumIntNonKey.entries - MedtrumIntNonKey.SyncedSequenceAtMoveOut) + MedtrumLongNonKey.entries +
-                (MedtrumStringNonKey.entries - MedtrumStringNonKey.ModeBeforeMoveOut) +
+                MedtrumStringNonKey.entries +
                 MedtrumBooleanKey.entries + MedtrumIntKey.entries + MedtrumStringKey.entries
 
         fun read(preferences: Preferences, now: Long): MedtrumSession =

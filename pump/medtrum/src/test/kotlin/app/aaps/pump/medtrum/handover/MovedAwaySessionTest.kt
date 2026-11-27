@@ -40,7 +40,7 @@ class MovedAwaySessionTest : MedtrumTestBase() {
         transport = MedtrumBleTransportImpl(aapsLogger, bluetoothContext, preferences, rxBus)
         plugin = MedtrumPlugin(
             aapsLogger, rh, preferences, commandQueue, rxBus, context, dateUtil, medtrumPump, temporaryBasalStorage,
-            pumpEnactResultProvider, protectionCheck, blePreCheck, notificationManager, lazy { mock<MedtrumSessionTransfer>() }
+            pumpEnactResultProvider, protectionCheck, blePreCheck, notificationManager, lazy { mock<MedtrumHandover>() }
         )
         whenever(preferences.get(MedtrumStringNonKey.SnInput)).thenReturn("AB12345")
         medtrumPump.pumpState = MedtrumPumpState.ACTIVE

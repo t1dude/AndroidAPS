@@ -1,5 +1,7 @@
 package app.aaps.implementation.receivers
 
+import org.mockito.kotlin.doReturn
+import app.aaps.core.interfaces.handover.PumpOwnership
 import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
@@ -84,6 +86,9 @@ class KeepAliveWorkerTest : TestBaseWithProfile() {
         whenever(preferences.get(LongNonKey.LastCleanupRun)).thenReturn(now)
     }
 
+    /** The phone has the pump, so the keep alive checks it. */
+    private val pumpOwnership: PumpOwnership = mock { on { mayCommandPump } doReturn true }
+
     private fun createWorker(): KeepAliveWorker {
         // The real check, not a mock: the assertions below were written against the work this worker
         // did inline, and they all still have to pass now that the watch's engine runs it too
@@ -102,7 +107,8 @@ class KeepAliveWorkerTest : TestBaseWithProfile() {
             periodicMaintenance = PeriodicMaintenance(aapsLogger, localAlertUtils, persistenceLayer, maintenance, preferences, dateUtil),
             rh = rh,
             dstHelper = dstHelper,
-            ch = ch
+            ch = ch,
+            pumpOwnership = pumpOwnership
         )
         return KeepAliveWorker(
             context = context,

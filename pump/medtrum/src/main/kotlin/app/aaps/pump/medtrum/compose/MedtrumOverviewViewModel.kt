@@ -3,16 +3,12 @@ package app.aaps.pump.medtrum.compose
 import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material.icons.filled.Watch
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.aaps.core.data.model.RM
 import app.aaps.core.data.time.T
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
@@ -37,10 +33,10 @@ import app.aaps.core.ui.compose.pump.PumpOverviewStateBuilder
 import app.aaps.core.ui.compose.pump.PumpOverviewUiState
 import app.aaps.core.ui.compose.pump.StatusBanner
 import app.aaps.core.ui.compose.pump.tickerFlow
+import app.aaps.pump.medtrum.handover.MedtrumHandover
 import app.aaps.pump.medtrum.MedtrumPlugin
 import app.aaps.pump.medtrum.MedtrumPump
 import app.aaps.pump.medtrum.R
-import app.aaps.pump.medtrum.handover.MedtrumSessionTransfer
 import app.aaps.pump.medtrum.code.ConnectionState
 import app.aaps.pump.medtrum.code.PatchStep
 import app.aaps.pump.medtrum.comm.enums.BasalType
@@ -70,12 +66,6 @@ sealed class MedtrumOverviewEvent {
     data class StartPatchWorkflow(val startStep: PatchStep) : MedtrumOverviewEvent()
     data class ShowDialog(val title: String, val message: String) : MedtrumOverviewEvent()
     data object ConfirmUnpair : MedtrumOverviewEvent()
-    data object ConfirmSendSnapshot : MedtrumOverviewEvent()
-    data object ConfirmMoveSessionToWatch : MedtrumOverviewEvent()
-    data object ConfirmTakeSessionIn : MedtrumOverviewEvent()
-
-    /** After a session move: [message], then the question whether to turn the loop back on as [mode]. */
-    data class OfferRestoreMode(val title: String, val message: String, val mode: RM.Mode, val modeName: String) : MedtrumOverviewEvent()
 }
 
 // Registers itself: @ViewModelKey infers the key from the class. No graph entry, and deliberately
@@ -97,7 +87,7 @@ class MedtrumOverviewViewModel(
     private val preferences: Preferences,
     private val uel: UserEntryLogger,
     private val context: Context,
-    private val sessionTransfer: MedtrumSessionTransfer
+    private val handover: MedtrumHandover
 ) : ViewModel() {
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -120,7 +110,7 @@ class MedtrumOverviewViewModel(
         medtrumPump.lastConnectionFlow,
         communicationStatus.refreshTrigger,
         tickerFlow(60_000L),
-        sessionTransfer.movedAway
+        handover.released
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val connectionState = values[0] as ConnectionState
@@ -174,47 +164,6 @@ class MedtrumOverviewViewModel(
         _events.tryEmit(MedtrumOverviewEvent.ConfirmUnpair)
     }
 
-    fun onSendSnapshotClick() {
-        _events.tryEmit(MedtrumOverviewEvent.ConfirmSendSnapshot)
-    }
-
-    fun onMoveSessionToWatchClick() {
-        _events.tryEmit(MedtrumOverviewEvent.ConfirmMoveSessionToWatch)
-    }
-
-    fun onTakeSessionInClick() {
-        _events.tryEmit(MedtrumOverviewEvent.ConfirmTakeSessionIn)
-    }
-
-    /** Handover test: the patch session goes to the watch, and this phone stops talking to the patch. */
-    fun performMoveSessionToWatch() {
-        scope.launch { show(rh.gs(R.string.handover_test_move_to_watch), sessionTransfer.moveToWatch()) }
-    }
-
-    /** Handover test: the watch's engine starts without the patch, this phone keeps it. */
-    fun performSendSnapshot() {
-        scope.launch { show(rh.gs(R.string.handover_test_send_snapshot), sessionTransfer.sendSnapshotWithoutPatch()) }
-    }
-
-    /** Handover test: the newest patch session file is taken in, and this phone drives the patch. */
-    fun performTakeSessionIn() {
-        scope.launch { show(rh.gs(R.string.handover_test_take_in), sessionTransfer.takeIn()) }
-    }
-
-    private fun show(title: String, result: MedtrumSessionTransfer.Result) {
-        val mode = result.modeToRestore
-        _events.tryEmit(
-            if (mode != null) MedtrumOverviewEvent.OfferRestoreMode(title, result.message, mode, sessionTransfer.modeName(mode))
-            else MedtrumOverviewEvent.ShowDialog(title, result.message)
-        )
-    }
-
-    fun restoreMode(mode: RM.Mode) {
-        scope.launch { sessionTransfer.restoreMode(mode) }
-    }
-
-    fun keepLoopOff() = sessionTransfer.forgetRememberedMode()
-
     fun performUnpair() {
         aapsLogger.debug(LTag.PUMP, "performUnpair")
         uel.log(Action.CLEAR_PAIRING_KEYS, Sources.Medtrum)
@@ -260,8 +209,9 @@ class MedtrumOverviewViewModel(
         lastConnectionTime: Long
     ): PumpOverviewUiState {
         // Status banner: communication status from shared helper, or pump-specific warning
+        // AAPS on watch: the watch has this patch now, and this device does not talk to it
         val statusBanner =
-            if (sessionTransfer.isMovedAway) StatusBanner(text = rh.gs(R.string.handover_test_banner), level = StatusLevel.WARNING)
+            if (handover.released.value) StatusBanner(text = rh.gs(R.string.patch_on_watch), level = StatusLevel.WARNING)
             else buildStatusBanner(pumpState) ?: communicationStatus.statusBanner()
         val queueStatus = communicationStatus.queueStatus()
 
@@ -380,34 +330,6 @@ class MedtrumOverviewViewModel(
                     onClick = { onClickChangePatch() }
                 )
             )
-            // Handover test: move the running patch session to the watch and back
-            if (isPaired && !sessionTransfer.isMovedAway) {
-                add(
-                    ScreenAction(
-                        label = rh.gs(R.string.handover_test_move_to_watch),
-                        icon = Icons.Filled.Watch,
-                        onClick = { onMoveSessionToWatchClick() }
-                    )
-                )
-            } else {
-                add(
-                    ScreenAction(
-                        label = rh.gs(R.string.handover_test_take_in),
-                        icon = Icons.Filled.Download,
-                        onClick = { onTakeSessionInClick() }
-                    )
-                )
-            }
-            // Handover test: the watch's engine without the patch. Not while the watch has the patch.
-            if (!sessionTransfer.isMovedAway) {
-                add(
-                    ScreenAction(
-                        label = rh.gs(R.string.handover_test_send_snapshot),
-                        icon = Icons.Filled.Upload,
-                        onClick = { onSendSnapshotClick() }
-                    )
-                )
-            }
             if (isPaired) {
                 add(
                     ScreenAction(

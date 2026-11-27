@@ -1,4 +1,7 @@
 package app.aaps.pump.omnipod.omnipod5
+import app.aaps.pump.omnipod.omnipod5.handover.O5Handover
+import app.aaps.core.interfaces.handover.PumpHandover
+import app.aaps.core.interfaces.handover.LoanRefusal
 import app.aaps.pump.omnipod.common.R
 
 import android.os.Handler
@@ -193,7 +196,8 @@ class O5PumpPlugin @Inject constructor(
     private val protectionCheck: ProtectionCheck,
     private val blePreCheck: BlePreCheck,
     private val config: Config,
-    private val o5HistoryDatabase: O5HistoryDatabase
+    private val o5HistoryDatabase: O5HistoryDatabase,
+    private val handover: O5Handover
 ) : PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
@@ -211,7 +215,7 @@ class O5PumpPlugin @Inject constructor(
     ownPreferences = OmnipodBooleanPreferenceKey.entries + OmnipodIntPreferenceKey.entries +
         DashBooleanPreferenceKey.entries + O5IntentKey.ConfigEnabledEntries(config),
     aapsLogger, rh, preferences, commandQueue, notificationManager
-), Pump, OwnDatabasePlugin, PluginConstraints {
+), Pump, OwnDatabasePlugin, PluginConstraints, PumpHandover {
 
     private val podActivation = O5PodActivation(
         bleManager, podStateManager, preferences, rh, history, pumpSync, notificationManager, pumpEnactResultProvider, aapsLogger
@@ -219,6 +223,22 @@ class O5PumpPlugin @Inject constructor(
 
     @Volatile private var bolusCanceled = false
     @Volatile private var bolusDeliveryInProgress = false
+
+    // AAPS on watch: see O5Handover
+
+    override val handoverDriver: PumpHandover.Driver = PumpHandover.Driver.OMNIPOD_5
+
+    override fun releaseRefusal(): LoanRefusal? = handover.releaseRefusal(bolusDeliveryInProgress)
+
+    override suspend fun release(): String? = handover.release()
+
+    override suspend fun take(session: String?): Boolean = handover.take(session)
+
+    override val isReleased: Boolean get() = podStateManager.isLentAway
+
+    override fun deliveredInsulin(): Double? = handover.deliveredInsulin()
+
+    override val otherControllerAt: StateFlow<Long?> get() = handover.guard.otherControllerAt
     @Volatile private var stopConnecting: CountDownLatch? = null
     private val doseMutex = Mutex()
     private val timeChangeHandler = OmnipodTimeChange()

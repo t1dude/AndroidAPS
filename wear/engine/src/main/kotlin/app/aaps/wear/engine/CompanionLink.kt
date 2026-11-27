@@ -17,4 +17,10 @@ interface CompanionLink {
      * Returns when it was sent: true when the whole file went out.
      */
     suspend fun sendFileToPhone(file: File, channelPath: String): Boolean
+
+    /**
+     * AAPS on watch: hands [data] to the watch's own screens as if it came from the phone. While the watch holds the
+     * pump, the engine is the watch's "phone": its handler answers the watch's actions and feeds its watch faces.
+     */
+    fun deliverToCompanion(data: EventData)
 }

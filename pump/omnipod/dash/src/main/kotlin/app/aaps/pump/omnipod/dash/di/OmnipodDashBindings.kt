@@ -1,6 +1,7 @@
 package app.aaps.pump.omnipod.dash.di
 
 import android.content.Context
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.ExternalOptions
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -8,6 +9,7 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.pump.emulator.PumpEmulators
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import app.aaps.pump.omnipod.common.bledriver.comm.OmnipodBleManager
 import app.aaps.pump.omnipod.common.bledriver.comm.OmnipodDashBleManagerImpl
 import app.aaps.pump.omnipod.common.bledriver.comm.interfaces.device.BleDeviceManager
@@ -108,6 +110,13 @@ object OmnipodDashBindings {
         podState: OmnipodDashPodStateManager,
         config: Config,
         bleConnectionFactory: BleConnectionFactory,
-        bleDeviceManager: BleDeviceManager
-    ): OmnipodBleManager = OmnipodDashBleManagerImpl(aapsLogger, podState, config, bleConnectionFactory, bleDeviceManager)
+        bleDeviceManager: BleDeviceManager,
+        dateUtil: DateUtil,
+        loanGuard: DashLoanGuard
+    ): OmnipodBleManager = OmnipodDashBleManagerImpl(aapsLogger, podState, config, bleConnectionFactory, bleDeviceManager, dateUtil, loanGuard)
+
+    /** AAPS on watch: finds another controller of the pod (see `OmnipodLoanGuard`). */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideDashLoanGuard(): DashLoanGuard = DashLoanGuard()
 }

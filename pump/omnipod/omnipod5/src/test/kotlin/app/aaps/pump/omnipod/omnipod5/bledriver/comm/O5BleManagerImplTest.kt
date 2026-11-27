@@ -1,5 +1,6 @@
 package app.aaps.pump.omnipod.omnipod5.bledriver.comm
 
+import app.aaps.pump.omnipod.omnipod5.handover.O5LoanGuard
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.pump.omnipod.common.bledriver.comm.exceptions.FailedToConnectException
 import app.aaps.pump.omnipod.common.bledriver.comm.exceptions.PairingException
@@ -42,7 +43,7 @@ class O5BleManagerImplTest {
 
     private fun newManager() = O5BleManagerImpl(
         aapsLogger, podState, config, radio,
-        secureO5RegistrationStorage, p256KeyGenerator
+        secureO5RegistrationStorage, p256KeyGenerator, mock(), O5LoanGuard()
     )
 
     @BeforeEach

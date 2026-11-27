@@ -1,5 +1,6 @@
 package app.aaps.implementation.receivers
 
+import app.aaps.core.interfaces.handover.PumpOwnership
 import androidx.annotation.VisibleForTesting
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.time.T
@@ -52,7 +53,8 @@ class KeepAliveCheck(
     private val periodicMaintenance: PeriodicMaintenance,
     private val rh: ResourceHelper,
     private val dstHelper: DstHelper,
-    private val ch: ConcentrationHelper
+    private val ch: ConcentrationHelper,
+    private val pumpOwnership: PumpOwnership
 ) {
 
     private var lastReadStatus: Long = 0
@@ -64,6 +66,9 @@ class KeepAliveCheck(
         // trimming - lives in PeriodicMaintenance so iOS and desktop run the same code instead of
         // nothing. What is here besides is what needs Android: the pump and APS checks.
         periodicMaintenance.runOnce()
+        // AAPS on watch: the other device has the pump. No pump read, no "pump unreachable" alarm for a pump this
+        // device must not talk to, and no device status with this device's old IOB for Nightscout.
+        if (!pumpOwnership.mayCommandPump) return
         checkPump()
         // Retries a missing zero TBR while the pump is disconnected - nothing else does, as the loop is paused
         loop.verifyZeroDelivery()

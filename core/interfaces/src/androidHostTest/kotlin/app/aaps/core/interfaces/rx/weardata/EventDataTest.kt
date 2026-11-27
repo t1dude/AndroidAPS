@@ -1,6 +1,8 @@
 package app.aaps.core.interfaces.rx.weardata
 
 import app.aaps.core.data.model.CarbsType
+import app.aaps.core.interfaces.handover.LoanRefusal
+import app.aaps.core.interfaces.handover.LoanStopReason
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.junit.jupiter.api.BeforeEach
@@ -268,11 +270,22 @@ class EventDataTest {
             assertThat(EventData.deserializeByte(it.serializeByte())).isEqualTo(it)
             assertThat(EventData.deserialize(it.serialize())).isEqualTo(it)
         }
-        EventData.MedtrumSessionToWatch("medtrum-session-1\t1000\nmedtrum_sn_input\tabc123\n").let {
-            assertThat(EventData.deserializeByte(it.serializeByte())).isEqualTo(it)
-            assertThat(EventData.deserialize(it.serialize())).isEqualTo(it)
-        }
-        EventData.MedtrumSessionToPhone("medtrum-session-1\t2000\nmedtrum_sn_input\tabc123\n").let {
+        // AAPS on watch: every loan message comes back the same, over both encodings
+        val header = EventData.LoanHeader(protocol = 1, epoch = 5L, messageId = "m1", sentAt = 1_000L)
+        listOf(
+            EventData.LoanRequest(header, "r1", "4.0.0-dev", 42, "Europe/Oslo"),
+            EventData.LoanRefused(header, "r1", LoanRefusal.PUMP_BUSY),
+            EventData.LoanStartAsk(header),
+            EventData.LoanStartRefused(header, LoanRefusal.WATCH_BATTERY_LOW),
+            EventData.LoanGrantRejected(header, "r1", -1L, LoanRefusal.NEVER_ARRIVED),
+            EventData.LoanHolding(header),
+            EventData.LoanRecordsAck(header, 7L),
+            EventData.LoanHandBackAck(header),
+            EventData.LoanRevoke(header),
+            EventData.LoanStopped(header, LoanStopReason.OTHER_CONTROLLER),
+            EventData.LoanPing(header, "p1"),
+            EventData.LoanPong(header, "p1", phoneMayCommand = false)
+        ).forEach {
             assertThat(EventData.deserializeByte(it.serializeByte())).isEqualTo(it)
             assertThat(EventData.deserialize(it.serialize())).isEqualTo(it)
         }

@@ -58,6 +58,9 @@ class MedtrumPump(
     companion object {
 
         const val FAKE_TBR_LENGTH = 4800L
+
+        /** The patch stamps its records a few seconds ahead of the phone or watch clock. */
+        const val OTHER_CONTROLLER_SLACK_MS = 10_000L
         private const val MINUTES_PER_DAY = 24 * 60
 
         // 1 U/h for one hour is 20 steps of 0.05 U/h for 60 minutes.
@@ -267,6 +270,25 @@ class MedtrumPump(
      * other serial is a real new patch and is reset as before.
      */
     @Volatile var takenInSerial: Long? = null
+
+    /**
+     * AAPS on watch: when this device took the patch from the other device, 0 when it did not since the app
+     * started. A temp basal that starts after it, and that this device did not set, was set by another controller
+     * ([otherControllerAt]). Only one device may command the patch.
+     *
+     * Known gap: a bolus of the other controller is not found this way. The device that takes the patch back reads
+     * the history again, so the bolus is in its records; and the watch sets a temp basal at least every 30 minutes,
+     * which the other device then sees.
+     */
+    @Volatile private var takeWindowStart = 0L
+
+    private val _otherControllerAt = MutableStateFlow<Long?>(null)
+    val otherControllerAt: StateFlow<Long?> = _otherControllerAt.asStateFlow()
+
+    fun startTakeWindow(now: Long) {
+        takeWindowStart = now
+        _otherControllerAt.value = null
+    }
 
     val pumpSNFromSP: Long
         get() =
@@ -505,6 +527,11 @@ class MedtrumPump(
             basalType.isTempBasal() && expectedTemporaryBasal?.pumpId != basalStartTime                                                                     -> {
                 // Note: temporaryBasalInfo will be removed from temporaryBasalStorage after this call
                 val temporaryBasalInfo = temporaryBasalStorage.findTemporaryBasal(basalStartTime, basalRate)
+                // Not set by this device, and started after this device took the patch: another controller set it
+                if (temporaryBasalInfo == null && takeWindowStart > 0 && basalStartTime > takeWindowStart + OTHER_CONTROLLER_SLACK_MS) {
+                    aapsLogger.error(LTag.PUMP, "AAPS on watch: another controller set a temp basal at ${dateUtil.dateAndTimeString(basalStartTime)}")
+                    _otherControllerAt.value = dateUtil.now()
+                }
 
                 // If duration is unknown, no way to get it now, set patch lifetime as duration
                 val duration = temporaryBasalInfo?.duration ?: T.mins(FAKE_TBR_LENGTH).msecs()

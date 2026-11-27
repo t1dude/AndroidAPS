@@ -1,5 +1,6 @@
 package app.aaps.di.metro
 
+import app.aaps.implementation.handover.PhoneLoanCoordinator
 import android.content.Context
 import app.aaps.core.interfaces.alerts.EatReminder
 import app.aaps.core.interfaces.alerts.LocalAlertUtils
@@ -259,6 +260,7 @@ class MetroGraphs(
     val loop: Loop get() = root.loop
     val autotune: Autotune get() = root.autotune
     val runningModeReconciler: RunningModeReconciler get() = root.runningModeReconciler
+    val phoneLoanCoordinator: PhoneLoanCoordinator get() = root.phoneLoanCoordinator
 
     /** The openAPS pieces the instrumented APS tests read. */
     val determineBasalSMB: DetermineBasalSMB get() = root.determineBasalSMB

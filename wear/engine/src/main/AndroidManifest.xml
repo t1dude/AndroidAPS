@@ -5,11 +5,15 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application>
-        <!-- Handover: the Medtrum patch session the phone handed over -->
+        <!-- AAPS on watch: the watch's screen of a loan of the pump -->
         <activity
-            android:name=".medtrum.MedtrumWatchActivity"
+            android:name=".loan.LoanWatchActivity"
             android:exported="false"
             android:taskAffinity="" />
+        <!-- AAPS on watch: the "not looping" alarm, set ahead (LoanAlarms) -->
+        <receiver
+            android:name=".loan.LoanAlarms$LoanAlarmReceiver"
+            android:exported="false" />
         <!-- The engine's keep alive when no CGM reading comes (EngineKeepAlive) -->
         <receiver
             android:name=".EngineKeepAliveReceiver"

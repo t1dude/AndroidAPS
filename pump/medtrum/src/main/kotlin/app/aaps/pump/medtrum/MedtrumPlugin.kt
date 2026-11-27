@@ -12,6 +12,8 @@ import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.data.pump.defs.TimeChangeType
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.di.PumpDriver
+import app.aaps.core.interfaces.handover.LoanRefusal
+import app.aaps.core.interfaces.handover.PumpHandover
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationManager
@@ -47,7 +49,7 @@ import app.aaps.core.ui.compose.icons.IcPluginMedtrum
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.pump.medtrum.comm.enums.MedtrumPumpState
 import app.aaps.pump.medtrum.compose.MedtrumComposeContent
-import app.aaps.pump.medtrum.handover.MedtrumSessionTransfer
+import app.aaps.pump.medtrum.handover.MedtrumHandover
 import app.aaps.pump.medtrum.keys.MedtrumBooleanKey
 import app.aaps.pump.medtrum.keys.MedtrumBooleanNonKey
 import app.aaps.pump.medtrum.keys.MedtrumDoubleNonKey
@@ -92,8 +94,8 @@ class MedtrumPlugin(
     private val protectionCheck: ProtectionCheck,
     private val blePreCheck: BlePreCheck,
     notificationManager: NotificationManager,
-    // Lazy: the transfer needs this plugin too
-    private val sessionTransfer: Lazy<MedtrumSessionTransfer>
+    // Lazy: it needs this plugin too
+    private val handover: Lazy<MedtrumHandover>
 ) : PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
@@ -110,7 +112,7 @@ class MedtrumPlugin(
     ownPreferences = MedtrumStringKey.entries + MedtrumIntKey.entries + MedtrumBooleanKey.entries + MedtrumIntNonKey.entries +
         MedtrumLongNonKey.entries + MedtrumStringNonKey.entries + MedtrumDoubleNonKey.entries + MedtrumBooleanNonKey.entries,
     aapsLogger, rh, preferences, commandQueue, notificationManager
-), Pump, Medtrum {
+), Pump, Medtrum, PumpHandover {
 
     private var scope: CoroutineScope? = null
     private var medtrumService: MedtrumService? = null
@@ -131,9 +133,6 @@ class MedtrumPlugin(
         preferences.observe(MedtrumStringNonKey.SnInput).drop(1).collectResilient(newScope, aapsLogger, LTag.PUMP) {
             updateMaxInsulinLimitsForPumpType()
         }
-
-        // Handover test: the watch can hand a patch session back at any time
-        sessionTransfer.value.start()
 
         // Force enable pump unreachable alert due to some failure modes of Medtrum pump
         preferences.put(BooleanKey.AlertPumpUnreachable, true)
@@ -171,9 +170,26 @@ class MedtrumPlugin(
         medtrumPump.pumpSNFromSP != 0L && medtrumPump.pumpState > MedtrumPumpState.EJECTED
 
     override fun isInitialized(): Boolean {
-        // A session moved to another device (handover test) is not this phone's patch: no connects, no commands
+        // A patch lent to the other device (AAPS on watch) is not this device's now: no connects, no commands
         return isConfigured() && !preferences.get(MedtrumBooleanNonKey.SessionMovedAway) && medtrumPump.pumpState < MedtrumPumpState.STOPPED
     }
+
+    // AAPS on watch: see MedtrumHandover
+
+    override val handoverDriver: PumpHandover.Driver = PumpHandover.Driver.MEDTRUM
+
+    override fun releaseRefusal(): LoanRefusal? = handover.value.releaseRefusal()
+
+    override suspend fun release(): String? = handover.value.release()
+
+    override suspend fun take(session: String?): Boolean = handover.value.take(session)
+
+    override val isReleased: Boolean get() = preferences.get(MedtrumBooleanNonKey.SessionMovedAway)
+
+    // The patch does not report a total. The history is read again at a take instead, see MedtrumHandover.
+    override fun deliveredInsulin(): Double? = null
+
+    override val otherControllerAt: StateFlow<Long?> = medtrumPump.otherControllerAt
 
     override fun isSuspended(): Boolean {
         return medtrumPump.pumpState < MedtrumPumpState.ACTIVE || medtrumPump.pumpState > MedtrumPumpState.ACTIVE_ALT

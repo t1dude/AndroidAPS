@@ -19,7 +19,9 @@ import app.aaps.pump.medtrum.comm.enums.MedtrumPumpState
 import app.aaps.pump.medtrum.handover.MedtrumSession
 import app.aaps.pump.medtrum.keys.MedtrumIntNonKey
 import app.aaps.pump.medtrum.keys.MedtrumStringNonKey
-import app.aaps.pump.virtual.VirtualPumpPlugin
+import app.aaps.core.interfaces.handover.PumpHandover
+import app.aaps.pump.omnipod.dash.OmnipodDashPumpPlugin
+import app.aaps.pump.omnipod.omnipod5.O5PumpPlugin
 import app.aaps.wear.engine.di.EngineGraph
 import app.aaps.wear.engine.source.WatchG7SourcePlugin
 import com.google.common.truth.Truth.assertThat
@@ -60,6 +62,7 @@ class EngineStartTest {
         companion = object : CompanionLink {
             override fun sendToPhone(data: EventData) = Unit
             override suspend fun sendFileToPhone(file: File, channelPath: String) = true
+            override fun deliverToCompanion(data: EventData) = Unit
         },
         coreObjects = CoreObjectsGraph
     )
@@ -68,29 +71,42 @@ class EngineStartTest {
     fun theEngineStartsWithTheWatchsPlugins() = runBlocking {
         val graph = graph()
 
-        graph.startEngine(settings = null)
+        assertThat(graph.startEngine(settings = null, driver = PumpHandover.Driver.MEDTRUM, pumpSession = patchSession())).isTrue()
 
-        assertThat(graph.activePlugin.activePump.selectedActivePump()).isInstanceOf(VirtualPumpPlugin::class.java)
+        assertThat(graph.activePlugin.activePump.selectedActivePump()).isInstanceOf(MedtrumPlugin::class.java)
         assertThat(graph.activePlugin.activeBgSource).isInstanceOf(WatchG7SourcePlugin::class.java)
         assertThat(graph.pluginStore.plugins.map { it::class }).containsNoneIn(EnginePlugins.leftOut)
         assertThat(graph.config.appInitialized).isTrue()
-        // Found on the watch: without the keep alive the virtual pump never got the profile, and the loop
-        // stopped at "no basal on the pump" on every reading. It runs from the CGM and an alarm, not from
-        // WorkManager, which was 13 to 29 minutes late on the watch.
+        // Found on the watch: without the keep alive the pump never got the profile, and the loop stopped at "no
+        // basal on the pump" on every reading. It runs from the CGM and an alarm, not from WorkManager, which was 13
+        // to 29 minutes late on the watch.
         val alarmManager = RuntimeEnvironment.getApplication().getSystemService(AlarmManager::class.java)
         assertThat(shadowOf(alarmManager).scheduledAlarms).isNotEmpty()
         assertThat(WorkManager.getInstance(RuntimeEnvironment.getApplication()).getWorkInfosForUniqueWork("KeepAlive").get()).isEmpty()
     }
 
-    /** With a patch session the engine's pump is the Medtrum driver, the phone's own, whatever was set before. */
+    /** Each pump that can go to the watch has its driver in the engine, and only that one runs. */
     @Test
-    fun withAPatchSessionThePumpIsTheMedtrumDriver() = runBlocking {
+    fun eachDriverOfTheGrantIsTheEnginesPump() = runBlocking {
+        mapOf(
+            PumpHandover.Driver.MEDTRUM to MedtrumPlugin::class.java,
+            PumpHandover.Driver.OMNIPOD_DASH to OmnipodDashPumpPlugin::class.java,
+            PumpHandover.Driver.OMNIPOD_5 to O5PumpPlugin::class.java
+        ).forEach { (driver, plugin) ->
+            val graph = graph()
+            // No session: a restart, the driver goes on from its own saved state
+            assertThat(graph.startEngine(settings = null, driver = driver)).isTrue()
+            assertThat(graph.activePlugin.activePump.selectedActivePump()).isInstanceOf(plugin)
+        }
+    }
+
+    /** A session the driver can not read: the engine does not start, and sends nothing to the pump. */
+    @Test
+    fun aSessionThatCanNotBeTakenStopsTheStart() = runBlocking {
         val graph = graph()
 
-        graph.startEngine(settings = null, pumpSession = patchSession())
-
-        assertThat(graph.medtrumWatchLink.holdsSession).isTrue()
-        assertThat(graph.activePlugin.activePump.selectedActivePump()).isInstanceOf(MedtrumPlugin::class.java)
+        assertThat(graph.startEngine(settings = null, driver = PumpHandover.Driver.MEDTRUM, pumpSession = "not a session")).isFalse()
+        assertThat(graph.config.appInitialized).isFalse()
     }
 
     private fun patchSession(): String = MedtrumSession(
@@ -98,8 +114,8 @@ class EngineStartTest {
         values = mapOf(MedtrumStringNonKey.SnInput.key to "FC41637C", MedtrumIntNonKey.PumpState.key to MedtrumPumpState.ACTIVE.state.toInt().toString())
     ).toText()
 
-    /** What an earlier test run without a patch left on the watch: the virtual pump registered. */
-    private fun EngineGraph.registerTheVirtualPump() {
+    /** What an earlier run left on the watch: another pump registered. */
+    private fun EngineGraph.registerAnotherPump() {
         preferences.put(StringNonKey.ActivePumpType, PumpType.GENERIC_AAPS.description)
         preferences.put(StringNonKey.ActivePumpSerialNumber, "N2XV9PYK83")
         preferences.put(LongNonKey.ActivePumpChangeTimestamp, 1_792_000_000_000L)
@@ -112,59 +128,52 @@ class EngineStartTest {
     @Test
     fun theEngineTakesRecordsFromThePhonesPump() = runBlocking {
         val graph = graph()
-        graph.registerTheVirtualPump()
+        graph.registerAnotherPump()
         val phones = HandoverSnapshot.PumpIdentity(type = PumpType.MEDTRUM_NANO.description, serial = "fc41637c", since = 1_793_290_348_000L)
 
-        graph.startEngine(settings = null, pumpSession = patchSession(), pumpIdentity = phones)
+        graph.startEngine(settings = emptyMap(), driver = PumpHandover.Driver.MEDTRUM, pumpSession = patchSession(), pumpIdentity = phones)
 
         assertThat(graph.pumpSync.verifyPumpIdentification(PumpType.MEDTRUM_NANO, "fc41637c")).isTrue()
         // From the phone's time: a temporary basal the phone set before the handover ends on the watch
         assertThat(graph.preferences.get(LongNonKey.ActivePumpChangeTimestamp)).isEqualTo(phones.since)
     }
 
-    /** A phone without a registered pump: the old one goes, so the patch's first record registers the patch. */
+    /** A phone without a registered pump: the old one goes, so the pump's first record registers it. */
     @Test
     fun withoutThePhonesPumpTheOldOneGoes() = runBlocking {
         val graph = graph()
-        graph.registerTheVirtualPump()
+        graph.registerAnotherPump()
 
-        graph.startEngine(settings = null, pumpSession = patchSession(), pumpIdentity = null)
+        graph.startEngine(settings = emptyMap(), driver = PumpHandover.Driver.MEDTRUM, pumpSession = patchSession(), pumpIdentity = null)
 
         assertThat(graph.preferences.get(StringNonKey.ActivePumpType)).isEmpty()
         assertThat(graph.preferences.get(StringNonKey.ActivePumpSerialNumber)).isEmpty()
     }
 
     /**
-     * The engine's limits (step 4): the loop asks for a zero temp of 120 minutes, the watch sets 30 at most, so a
-     * watch that dies leaves the profile basal again within half an hour. And LGS only.
+     * The engine's limit: the loop asks for a zero temp of 120 minutes, the watch sets 30 at most, so a watch that
+     * dies leaves the profile basal again within half an hour. Closed loop with SMB is allowed (user decision 13).
      */
     @Test
-    fun theWatchSetsShortTempBasalsAndLgsOnly() = runBlocking {
+    fun theWatchSetsShortTempBasalsInClosedLoop() = runBlocking {
         val graph = graph()
 
-        graph.startEngine(settings = null, pumpSession = patchSession())
+        graph.startEngine(settings = null, driver = PumpHandover.Driver.MEDTRUM, pumpSession = patchSession())
 
         assertThat(graph.pluginStore.plugins.filterIsInstance<WatchEngineSafetyPlugin>().single().isEnabled()).isTrue()
         assertThat(graph.constraintsChecker.applyTempBasalDurationConstraints(ConstraintObject(120, graph.aapsLogger)).value()).isEqualTo(30)
         assertThat(graph.constraintsChecker.applyTempBasalDurationConstraints(ConstraintObject(20, graph.aapsLogger)).value()).isEqualTo(20)
-        assertThat(graph.constraintsChecker.isLgsForced().value()).isTrue()
+        assertThat(graph.constraintsChecker.isLgsForced().value()).isFalse()
     }
 
-    /**
-     * Found on the watch: the engine set its running mode before init had completed. There is no profile
-     * until then, so open loop was never set and the loop stayed disabled. The mode is set after init.
-     */
+    /** No loan held: the engine's gate refuses every pump command. */
     @Test
-    fun theRunningModeIsSetAfterInit() = runBlocking {
+    fun withoutALoanTheGateIsClosed() = runBlocking {
         val graph = graph()
-        var initializedWhenModeWasSet: Boolean? = null
 
-        graph.startEngine(settings = null) {
-            initializedWhenModeWasSet = graph.config.appInitialized
-            true
-        }
+        graph.startEngine(settings = null, driver = PumpHandover.Driver.MEDTRUM, pumpSession = patchSession())
 
-        assertThat(initializedWhenModeWasSet).isTrue()
+        assertThat(graph.pumpOwnership.mayCommandPump).isFalse()
     }
 
     /**
@@ -211,11 +220,11 @@ class EngineStartTest {
             "ConfigBuilder_Enabled_PUMP_MedtrumPlugin" to "true"
         )
 
-        graph.startEngine(settings)
+        graph.startEngine(settings, driver = PumpHandover.Driver.MEDTRUM, pumpSession = patchSession())
 
         assertThat(graph.config.appInitialized).isTrue()
-        // The pump choice stays the engine's own, and the glucose source the watch's G7
-        assertThat(graph.activePlugin.activePump.selectedActivePump()).isInstanceOf(VirtualPumpPlugin::class.java)
+        // The pump is the grant's, and the glucose source the watch's G7
+        assertThat(graph.activePlugin.activePump.selectedActivePump()).isInstanceOf(MedtrumPlugin::class.java)
         assertThat(graph.activePlugin.activeBgSource).isInstanceOf(WatchG7SourcePlugin::class.java)
     }
 }

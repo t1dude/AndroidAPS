@@ -74,6 +74,18 @@ abstract class SharedBleManager(
      */
     protected open fun onResponseRead() = Unit
     protected open val releaseBusyBeforeCompletion = false
+
+    /**
+     * AAPS on watch: true while this device lent the pod to the other device. Then no session starts: only one device
+     * may talk to the pod.
+     */
+    protected open val sessionsRefused: Boolean = false
+
+    /** AAPS on watch: the pod asked for a resynchronization of the session counter (see `OmnipodLoanGuard`). */
+    protected open fun onResynchronization() = Unit
+
+    /** AAPS on watch: a session started without a resynchronization. */
+    protected open fun onSessionWithoutResynchronization() = Unit
     protected open val connectionName = "pod"
 
     final override fun sendCommand(cmd: Command, responseType: KClass<out Response>): Observable<PodEvent> =
@@ -140,6 +152,7 @@ abstract class SharedBleManager(
             acquireBusy()
             var busyReleasedBeforeCompletion = false
             try {
+                if (sessionsRefused) throw ConnectException("The $connectionName is lent to the other device (AAPS on watch)")
                 emitter.onNext(PodEvent.BluetoothConnecting)
                 val address = bluetoothAddress
                     ?: throw FailedToConnectException("Missing bluetoothAddress, activate the pod first")
@@ -172,7 +185,9 @@ abstract class SharedBleManager(
         val conn = assertConnected()
         val pairedLtk = ltk ?: throw FailedToConnectException("Missing LTK, activate the $connectionName first")
         var newSequenceNumber = conn.establishSession(pairedLtk, msgSeq, ids, increaseEapAkaSequenceNumber())
+        if (newSequenceNumber == null) onSessionWithoutResynchronization()
         if (newSequenceNumber != null) {
+            onResynchronization()
             aapsLogger.info(LTag.PUMPBTCOMM, "Updating $connectionName EAP SQN to: $newSequenceNumber")
             updateEapAkaSequenceNumber(newSequenceNumber.toLong())
             newSequenceNumber = conn.establishSession(pairedLtk, msgSeq, ids, increaseEapAkaSequenceNumber())

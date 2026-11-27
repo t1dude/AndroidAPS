@@ -1,5 +1,6 @@
 package app.aaps.pump.omnipod.omnipod5.emulator
 
+import app.aaps.pump.omnipod.omnipod5.handover.O5LoanGuard
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.pump.emulator.EmulatorSpeed
 import app.aaps.core.interfaces.pump.emulator.PumpEmulators
@@ -53,7 +54,7 @@ class O5EmulatorLinkTest {
         podState = InMemoryO5PodStateManager()
         radio = O5EmulatorRadio(aapsLogger, config, PumpEmulators(), podState, p256KeyGenerator)
         radio.transport.speed = EmulatorSpeed.FAST
-        manager = O5BleManagerImpl(aapsLogger, podState, config, radio, mock<SecureO5RegistrationStorage>(), p256KeyGenerator)
+        manager = O5BleManagerImpl(aapsLogger, podState, config, radio, mock<SecureO5RegistrationStorage>(), p256KeyGenerator, mock(), O5LoanGuard())
     }
 
     @Test

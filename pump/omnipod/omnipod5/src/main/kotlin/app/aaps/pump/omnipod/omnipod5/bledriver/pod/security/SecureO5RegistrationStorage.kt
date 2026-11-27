@@ -62,24 +62,56 @@ class SecureO5RegistrationStorage @Inject constructor(
         try {
             val json = String(cipher.decrypt(encrypted), Charsets.UTF_8)
             val entries = parseEntries(json)
-            for (entry in entries) {
-                val data = O5RegistrationData(
-                    controllerId = entry.controllerId,
-                    privateKeyHex = entry.privateKeyHex,
-                    publicKeyHex = entry.publicKeyHex,
-                    intermediateCABase64 = entry.intermediateCABase64,
-                    tlsCertificateBase64 = entry.tlsCertificateBase64
-                )
-                val source = try {
-                    O5RegistrationData.O5RegistrationSource.valueOf(entry.sourceName)
-                } catch (_: IllegalArgumentException) {
-                    O5RegistrationData.O5RegistrationSource.IMPORTED
-                }
-                O5RegistrationData.install(data, source)
-            }
+            install(entries)
             logger.debug(LTag.PUMPCOMM, "Restored ${entries.size} persisted O5 registration entr${if (entries.size == 1) "y" else "ies"}")
         } catch (ex: Exception) {
             logger.error(LTag.PUMPCOMM, "Failed to load/decrypt persisted O5 registration data", ex)
+        }
+    }
+
+    /**
+     * AAPS on watch: the imported registration entries as plain text, for the other device. They are encrypted with
+     * this device's Android Keystore key, which never leaves the device, so they are decrypted here; the text goes over
+     * the encrypted Wear data layer only. Null when there are none.
+     */
+    fun exportForHandover(): String? {
+        val encrypted = preferences.getIfExists(O5StringNonPreferenceKey.RegistrationData)
+        if (encrypted.isNullOrEmpty()) return null
+        return try {
+            String(cipher.decrypt(encrypted), Charsets.UTF_8)
+        } catch (ex: Exception) {
+            logger.error(LTag.PUMPCOMM, "AAPS on watch: the O5 registration can not be decrypted for the other device", ex)
+            null
+        }
+    }
+
+    /** AAPS on watch: the other device's entries, encrypted again with this device's own key, saved and installed. */
+    fun importFromHandover(json: String): Boolean = try {
+        val entries = parseEntries(json)
+        saveEntries(entries)
+        install(entries)
+        logger.debug(LTag.PUMPCOMM, "AAPS on watch: ${entries.size} O5 registration entries taken from the other device")
+        true
+    } catch (ex: Exception) {
+        logger.error(LTag.PUMPCOMM, "AAPS on watch: the O5 registration of the other device can not be taken", ex)
+        false
+    }
+
+    private fun install(entries: List<PersistedEntry>) {
+        for (entry in entries) {
+            val data = O5RegistrationData(
+                controllerId = entry.controllerId,
+                privateKeyHex = entry.privateKeyHex,
+                publicKeyHex = entry.publicKeyHex,
+                intermediateCABase64 = entry.intermediateCABase64,
+                tlsCertificateBase64 = entry.tlsCertificateBase64
+            )
+            val source = try {
+                O5RegistrationData.O5RegistrationSource.valueOf(entry.sourceName)
+            } catch (_: IllegalArgumentException) {
+                O5RegistrationData.O5RegistrationSource.IMPORTED
+            }
+            O5RegistrationData.install(data, source)
         }
     }
 

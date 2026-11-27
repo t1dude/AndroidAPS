@@ -1,27 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Handover test: a Medtrum patch session handed over by the phone -->
-    <string name="medtrum_watch_title">Medtrum test</string>
-    <string name="medtrum_watch_received">The phone handed over the Medtrum patch session. Tap to read the patch status.</string>
-    <string name="medtrum_watch_no_session">No patch session on the watch. On the phone, open the Medtrum page and tap Move patch session to watch.</string>
-    <string name="medtrum_watch_patch" comment="%1$s=patch serial number">Patch %1$s</string>
-    <string name="medtrum_watch_not_read">Not read yet</string>
-    <string name="medtrum_watch_read_ok" comment="%1$s=time, for example 14:05">Read at %1$s</string>
-    <string name="medtrum_watch_read_failed" comment="%1$s=time, for example 14:05">Read failed at %1$s</string>
-    <string name="medtrum_watch_result" comment="%1$s=pump state, for example Active; %2$.1f=units left; %3$.2f=battery volts; %4$.2f=basal rate in U/h; %5$s=basal type, for example STANDARD; %6$d=seconds the patch clock is off">%1$s\nReservoir %2$.1f U\nBattery %3$.2f V\nBasal %4$.2f U/h (%5$s)\nPatch clock off by %6$d s</string>
-    <string name="medtrum_watch_read">Read status</string>
-    <string name="medtrum_watch_busy">Talking to the patch…</string>
-    <string name="medtrum_watch_zero_temp">Test: 0 U/h for 30 min</string>
-    <string name="medtrum_watch_cancel_temp">Cancel temp basal</string>
-    <string name="medtrum_watch_hand_back">Hand back to phone</string>
-    <string name="engine_test_run">The engine runs without a patch (test): LGS with the virtual pump. The phone keeps the patch.</string>
-    <string name="engine_stop_test_run">Stop engine</string>
-    <string name="medtrum_watch_service_channel">Medtrum test</string>
-    <string name="medtrum_watch_send_log">Send log to phone</string>
-    <string name="medtrum_watch_tbr_absolute" comment="%1$.2f=basal rate in units per hour, %2$s=time it ends, for example 18:00">Temp basal %1$.2f U/h until %2$s</string>
-    <string name="medtrum_watch_tbr_percent" comment="%1$d=percent of the profile basal, %2$s=time it ends, for example 18:00">Temp basal %1$d%% until %2$s</string>
-    <string name="medtrum_watch_no_tbr">No temp basal</string>
-    <string name="medtrum_watch_tdd" comment="%1$d=number of days, %2$.1f=average units per day">Daily dose, %1$d days: average %2$.1f U</string>
-    <string name="medtrum_watch_no_tdd">No daily doses came along</string>
-    <string name="medtrum_watch_allow_bluetooth">Allow Bluetooth</string>
+    <!-- AAPS on watch: the watch's side of a loan of the pump. The words are fixed, see the plan. -->
+    <string name="loan_title">AAPS on watch</string>
+    <string name="loan_start">Start AAPS on watch</string>
+    <string name="loan_end">End AAPS on watch</string>
+    <string name="loan_starting">Starting…</string>
+    <string name="loan_ending">Ending…</string>
+    <string name="loan_in_control">Your watch is in control</string>
+    <string name="loan_phone_in_control">Your phone is in control</string>
+    <string name="loan_stopped">AAPS on watch stopped</string>
+    <string name="loan_dismiss">OK</string>
+    <string name="loan_start_facts">The watch takes the pump and the loop from the phone. Nightscout and the remote commands of the phone pause until you end it. The watch has no alarms that break through Do Not Disturb: keep its notifications on.</string>
+    <string name="loan_end_confirm">The pump and the loop go back to the phone. The phone must be close.</string>
+    <string name="loan_confirm">Yes</string>
+    <string name="loan_cancel">No</string>
+    <string name="loan_send_log">Send log to phone</string>
+    <string name="loan_log_sent">Log sent to the phone</string>
+    <string name="loan_log_not_sent">The log could not be sent</string>
+    <string name="loan_two_lines" comment="%1$s=first sentence, %2$s=second sentence, each on its own line">%1$s\n%2$s</string>
+    <string name="loan_no_pump_fallback">Nobody is looping now. The pump runs the last temp basal (30 minutes at most) and then the scheduled basal.</string>
+
+    <!-- Status tiles -->
+    <string name="loan_tile_loop">Loop</string>
+    <string name="loan_tile_sensor">Sensor</string>
+    <string name="loan_tile_pump">Pump</string>
+    <string name="loan_tile_temp_basal">Temp basal</string>
+    <string name="loan_tile_count" comment="%1$d=how many, %2$d=how many were possible (one every 5 minutes)">%1$d of %2$d</string>
+    <string name="loan_age_minutes" comment="%1$d=minutes ago">%1$d min ago</string>
+    <string name="loan_never">not yet</string>
+    <string name="loan_reservoir" comment="%1$s=insulin with unit, for example 42 U">%1$s left</string>
+    <string name="loan_no_temp_basal">none</string>
+    <string name="loan_units" comment="%1$.0f=insulin in units">%1$.0f U</string>
+    <string name="loan_rate" comment="%1$.2f=basal rate in units per hour">%1$.2f U/h</string>
+    <string name="loan_allow_bluetooth">Allow Bluetooth</string>
+    <string name="loan_temp_basal_until" comment="%1$s=rate with unit, for example 0.80 U/h; %2$s=time it ends, for example 14:05">%1$s until %2$s</string>
+
+    <!-- Why a start, an end or a grant did not happen -->
+    <string name="loan_refusal_busy">Another step of AAPS on watch runs. Try again in a minute.</string>
+    <string name="loan_refusal_pump_not_supported">This pump can not go to the watch. Medtrum, Omnipod Dash and Omnipod 5 can.</string>
+    <string name="loan_refusal_pump_not_running">The pump is not running. It must be active, not suspended or in setup.</string>
+    <string name="loan_refusal_pump_busy">A bolus runs, or the pump is busy. Try again when it is done.</string>
+    <string name="loan_refusal_delivery_uncertain">The phone can not tell if the last command reached the pump. Check the pump first.</string>
+    <string name="loan_refusal_loop_not_closed">The watch runs closed loop and LGS only. Set one of them on the phone first.</string>
+    <string name="loan_refusal_no_profile">No profile is running on the phone.</string>
+    <string name="loan_refusal_version_mismatch">The phone and the watch run different AAPS builds. Install the same build on both.</string>
+    <string name="loan_refusal_clock_off">The clocks of the phone and the watch differ by more than a minute.</string>
+    <string name="loan_refusal_time_zone_differs">The phone and the watch are in different time zones.</string>
+    <string name="loan_refusal_watch_battery_low">The watch battery is too low. Charge the watch to 30 % or more.</string>
+    <string name="loan_refusal_watch_no_glucose">The watch has no fresh reading of its own from the sensor yet.</string>
+    <string name="loan_refusal_watch_notifications_off">AAPS may not show notifications on the watch, so its alarms would not show. Allow them first.</string>
+    <string name="loan_refusal_watch_battery_restricted">The watch may put AAPS to sleep. Allow AAPS to run in the background without limits first.</string>
+    <string name="loan_refusal_not_requesting">The watch did not ask for this, or not any more.</string>
+    <string name="loan_refusal_grant_expired">The phone\'s answer came too late. Try again.</string>
+    <string name="loan_refusal_grant_unreadable">The phone\'s answer could not be read. Try again.</string>
+    <string name="loan_refusal_never_arrived">The phone\'s answer did not arrive. Try again.</string>
+    <string name="loan_refusal_release_failed">The phone could not stop talking to the pump. Nothing changed.</string>
+    <string name="loan_refusal_grant_failed">The phone could not prepare the pump for the watch. Nothing changed.</string>
+    <string name="loan_refusal_phone_did_not_answer">Your phone did not answer. Nothing changed.</string>
+    <string name="loan_refusal_phone_not_in_reach">Bring your phone close to end. Your watch keeps looping until then.</string>
+
+    <!-- Why the watch stopped -->
+    <string name="loan_stop_revoked">Your phone took back the pump.</string>
+    <string name="loan_stop_other_controller">Another device used the pump. This watch sends no more commands to it.</string>
+    <string name="loan_stop_resume_too_late">AAPS was not running on the watch for too long, so it does not carry on.</string>
+    <string name="loan_stop_take_failed">The watch could not take the pump.</string>
+    <string name="loan_stop_state_unreadable">The watch can not tell if it has the pump.</string>
+
+    <!-- Alarms -->
+    <string name="loan_channel_alarms">AAPS on watch alarms</string>
+    <string name="loan_alarm_not_looping">AAPS not looping</string>
+    <string name="loan_alarm_not_looping_text" comment="%1$d=minutes">Last loop was more than %1$d min ago. Open AAPS on your watch.</string>
+    <string name="loan_alarm_cant_reach_pump">Can\'t reach your pump</string>
+    <string name="loan_alarm_cant_reach_pump_text">The watch has not reached the pump for 5 minutes. Keep the watch close to the pump.</string>
+    <string name="loan_alarm_battery_low">Watch battery low</string>
+    <string name="loan_alarm_battery_low_text">Charge the watch soon, or end AAPS on watch when your phone is close.</string>
+    <string name="loan_alarm_battery_critical">AAPS on watch will stop soon</string>
+    <string name="loan_alarm_battery_critical_text">The watch battery is almost empty. End AAPS on watch now, or take the pump back on your phone.</string>
 </resources>

@@ -1,5 +1,8 @@
 package app.aaps.plugins.sync.wear.wearintegration
 
+import java.util.concurrent.ConcurrentHashMap
+import app.aaps.core.interfaces.rx.events.EventLoanFileFromWatch
+import app.aaps.core.interfaces.handover.LoanFiles
 import android.net.Uri
 import android.os.Binder
 import android.os.Handler
@@ -112,6 +115,10 @@ class DataLayerListenerServiceMobile : WearableListenerService() {
      */
     override fun onChannelOpened(channel: ChannelClient.Channel) {
         super.onChannelOpened(channel)
+        if (channel.path in LOAN_FILE_PATHS) {
+            receiveLoanFile(channel)
+            return
+        }
         if (channel.path != HandoverSnapshot.TEST_LOG_CHANNEL_PATH) return
         val file = testLogFile()
         file.parentFile?.mkdirs()
@@ -121,6 +128,10 @@ class DataLayerListenerServiceMobile : WearableListenerService() {
 
     override fun onInputClosed(channel: ChannelClient.Channel, closeReason: Int, appSpecificErrorCode: Int) {
         super.onInputClosed(channel, closeReason, appSpecificErrorCode)
+        if (channel.path in LOAN_FILE_PATHS) {
+            loanFileReceived(channel, closeReason, appSpecificErrorCode)
+            return
+        }
         if (channel.path != HandoverSnapshot.TEST_LOG_CHANNEL_PATH) return
         val file = testLogFile()
         if (closeReason == ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL && file.exists()) {
@@ -131,6 +142,28 @@ class DataLayerListenerServiceMobile : WearableListenerService() {
     }
 
     private fun testLogFile() = File(cacheDir, "handover/incoming_test_log.txt")
+
+    /** AAPS on watch: the record batches and the hand back, each into a file of its own until the channel closes. */
+    private val loanFiles = ConcurrentHashMap<ChannelClient.Channel, File>()
+
+    private fun receiveLoanFile(channel: ChannelClient.Channel) {
+        val file = File(cacheDir, "handover/loan_${System.nanoTime()}.json")
+        file.parentFile?.mkdirs()
+        loanFiles[channel] = file
+        channelClient.receiveFile(channel, Uri.fromFile(file), false)
+    }
+
+    /** Only a file whose channel closed normally is whole: anything else is dropped, and the watch sends it again. */
+    private fun loanFileReceived(channel: ChannelClient.Channel, closeReason: Int, appSpecificErrorCode: Int) {
+        val file = loanFiles.remove(channel) ?: return
+        if (closeReason == ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL && file.exists()) {
+            aapsLogger.info(LTag.WEAR, "AAPS on watch: ${channel.path} received, ${file.length()} bytes")
+            rxBus.send(EventLoanFileFromWatch(file.absolutePath, channel.path))
+        } else {
+            aapsLogger.error(LTag.WEAR, "AAPS on watch: ${channel.path} transfer failed, reason $closeReason/$appSpecificErrorCode")
+            file.delete()
+        }
+    }
 
     @ExperimentalSerializationApi
     override fun onMessageReceived(messageEvent: MessageEvent) {
@@ -253,6 +286,8 @@ class DataLayerListenerServiceMobile : WearableListenerService() {
     }
 
     companion object {
+
+        private val LOAN_FILE_PATHS = setOf(LoanFiles.RECORDS_CHANNEL_PATH, LoanFiles.HAND_BACK_CHANNEL_PATH)
 
         const val WEAR_CAPABILITY = "androidaps_wear"
     }

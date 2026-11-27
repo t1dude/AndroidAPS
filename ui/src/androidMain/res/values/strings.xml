@@ -383,4 +383,41 @@
     <string name="cal_precheck_mark_sensor_change">Mark sensor change</string>
     <string name="graph_therapy_event_bg_with_note" comment="Shown when the user taps a BG check in the overview graph. %1$s = glucose with its unit, %2$s = the note the user wrote. Example: 6.1 mmol/L, before lunch">%1$s, %2$s</string>
 
+    <!-- AAPS on watch, the phone's overview -->
+    <string name="loan_title">AAPS on watch</string>
+    <string name="loan_start">Start AAPS on watch</string>
+    <string name="loan_start_confirm">The watch takes the pump and the loop from this phone, after its own checks. Nightscout and the remote commands of this phone pause until the watch ends it. The watch has no alarms that break through Do Not Disturb.</string>
+    <string name="loan_phone_in_control">This phone is in control.</string>
+    <string name="loan_starting">Starting AAPS on watch…</string>
+    <string name="loan_watch_in_control">The watch is in control</string>
+    <string name="loan_taking_back">Taking back the pump…</string>
+    <string name="loan_take_back">Take back pump</string>
+    <string name="loan_take_back_confirm">Take back the pump from the watch? Only do this if the watch is off or lost. When the watch is close, end AAPS on watch on the watch instead: its records then come back first.\n\nThe insulin the pump gave is checked against the records this phone has.</string>
+    <string name="loan_take_back_confirm_start">The watch did not confirm that it has the pump. Take the pump back on this phone?</string>
+    <string name="loan_refused" comment="%1$s=the reason, a whole sentence">Not started: %1$s</string>
+    <string name="loan_no_update_yet" comment="%1$d=minutes">No update from the watch yet (started %1$d min ago).</string>
+    <string name="loan_last_loop" comment="%1$d=minutes">Last loop %1$d min ago</string>
+    <string name="loan_no_loop_yet">No loop yet</string>
+    <string name="loan_iob" comment="%1$s=insulin with unit, for example 1.20 U">IOB %1$s</string>
+    <string name="loan_last_update" comment="%1$d=minutes">Last update from the watch %1$d min ago</string>
+    <string name="loan_audit_title">Insulin checked</string>
+    <string name="loan_audit_booked" comment="%1$s=insulin with unit, for example 0.80 U">The pump gave %1$s more than the records of the watch show. It is booked as a bolus, so IOB counts it.</string>
+    <string name="loan_audit_counter_down">The pump reported less insulin than before. Nothing was booked. Check the pump history.</string>
+    <string name="loan_refusal_busy">another step of AAPS on watch runs.</string>
+    <string name="loan_refusal_pump_not_supported">this pump can not go to the watch.</string>
+    <string name="loan_refusal_pump_not_running">the pump is not running.</string>
+    <string name="loan_refusal_pump_busy">a bolus runs, or the pump is busy.</string>
+    <string name="loan_refusal_delivery_uncertain">the phone can not tell if the last command reached the pump.</string>
+    <string name="loan_refusal_loop_not_closed">the watch runs closed loop and LGS only.</string>
+    <string name="loan_refusal_no_profile">no profile is running.</string>
+    <string name="loan_refusal_version_mismatch">the phone and the watch run different AAPS builds.</string>
+    <string name="loan_refusal_clock_off">the clocks of the phone and the watch differ.</string>
+    <string name="loan_refusal_time_zone_differs">the phone and the watch are in different time zones.</string>
+    <string name="loan_refusal_watch_battery_low">the watch battery is too low.</string>
+    <string name="loan_refusal_watch_no_glucose">the watch has no fresh sensor reading of its own.</string>
+    <string name="loan_refusal_watch_notifications_off">AAPS may not show notifications on the watch.</string>
+    <string name="loan_refusal_watch_battery_restricted">the watch may put AAPS to sleep.</string>
+    <string name="loan_refusal_did_not_arrive">the pump did not reach the watch.</string>
+    <string name="loan_refusal_release_failed">this phone could not hand over the pump.</string>
+    <string name="loan_refusal_no_answer">the watch did not answer.</string>
 </resources>

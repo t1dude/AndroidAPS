@@ -1,5 +1,6 @@
 package app.aaps.plugins.aps.loop
 
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.DS
@@ -129,6 +130,8 @@ class LoopPlugin(
     private val loopNotifier: LoopNotifier,
     private val runningModeReconciler: RunningModeReconciler,
     private val smbPause: SmbPause,
+    // AAPS on watch: no loop on the phone while the watch has the pump
+    private val pumpOwnership: PumpOwnership,
 
     @ApplicationScope private val appScope: CoroutineScope
 ) : PluginBase(
@@ -550,6 +553,13 @@ class LoopPlugin(
         invokeMutex.lock()
         try {
             aapsLogger.debug(LTag.APS, "invoke from $initiator")
+            // The other device has the pump and loops (AAPS on watch). This one sends nothing, not even the
+            // running mode reconcile, which could cancel a temp basal.
+            if (!pumpOwnership.mayCommandPump) {
+                aapsLogger.debug(LTag.APS, "Loop: the pump is on the other device")
+                rxBus.send(EventLoopSetLastRunGui(rh.gs(CoreUiStrings.loop_pump_on_other_device)))
+                return@withContext
+            }
             // Reconcile before reading the mode: reads are pure now, so this is what makes the loop act on
             // a mode that matches the pump state and the current constraints.
             runningModePreCheck()

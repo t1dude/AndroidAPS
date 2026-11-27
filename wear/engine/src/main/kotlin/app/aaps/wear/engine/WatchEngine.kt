@@ -8,22 +8,23 @@ import android.os.Process
 import android.util.Log
 import androidx.work.WorkManager
 import app.aaps.core.data.model.GV
-import app.aaps.core.data.model.RM
-import app.aaps.core.data.ue.Action
-import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.di.MetroMemberInjector
 import app.aaps.core.interfaces.handover.HandoverSnapshot
+import app.aaps.core.interfaces.handover.LoanFiles
+import app.aaps.core.interfaces.handover.LoanRefusal
+import app.aaps.core.interfaces.handover.LoanWatchStatus
+import app.aaps.core.interfaces.handover.PumpHandover
+import app.aaps.core.interfaces.handover.WatchLoanState
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.objects.di.CoreObjectsGraph
 import app.aaps.core.objects.workflow.MetroWorkerCreator
 import app.aaps.database.DATABASE_VERSION
 import app.aaps.database.di.DatabaseConfig
-import app.aaps.pump.medtrum.keys.MedtrumBooleanNonKey
-import app.aaps.pump.medtrum.keys.MedtrumStringNonKey
-import app.aaps.wear.engine.di.EngineBindings
 import app.aaps.wear.engine.di.EngineGraph
-import app.aaps.wear.engine.medtrum.MedtrumWatchActivity
+import app.aaps.wear.engine.loan.LoanSnapshotIds
+import app.aaps.wear.engine.loan.LoanWatchActivity
+import app.aaps.wear.engine.loan.WatchLoan
 import dev.zacsweers.metro.MembersInjector
 import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.CancellationException
@@ -38,19 +39,15 @@ import java.io.File
 import java.util.zip.ZipInputStream
 
 /**
- * The engine's entry point for the rest of the watch app (the companion).
+ * The engine's entry point for the rest of the watch app (the companion), and the engine side of a loan
+ * ([WatchLoan.Engine], AAPS on watch).
  *
- * The engine's graph is built only when it is needed: when the phone hands over a pump session, when the
- * watch still holds one after a restart, or when one of the engine's own screens or receivers starts. In
- * companion mode nothing of the engine runs (Tim's lesson from Watch-APS: an engine kept alive without a
- * pump drains the battery). What the companion asks before that ([isActive]) is read from the engine's
- * files directly, without building anything.
- *
- * A test run ([isTestRun]) is the one case where the engine runs without a pump session: the phone sent
- * the snapshot alone and kept the patch. The engine runs on its virtual pump, in LGS, until it is
- * stopped on the watch ([stopTestRun]). It is for test T2: battery, and a steady loop over a night.
+ * The engine's graph is built only while the watch holds the pump or gives it back: after a grant, or after a
+ * restart in that state. Otherwise nothing of the engine runs (Tim's lesson from Watch-APS: an engine kept alive
+ * without a pump drains the battery). What the companion asks before that is answered from [WatchLoan], without
+ * building anything.
  */
-object WatchEngine {
+object WatchEngine : WatchLoan.Engine {
 
     private lateinit var context: Context
     private lateinit var memberInjector: MetroMemberInjector
@@ -58,144 +55,132 @@ object WatchEngine {
     private lateinit var companion: CompanionLink
 
     @Volatile private var graph: EngineGraph? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** Called once by the companion at app start. Builds nothing. */
-    fun install(context: Context, memberInjector: MetroMemberInjector, buildInfo: EngineBuildInfo, companion: CompanionLink) {
+    /** Called once by the companion at app start. Builds nothing unless the watch holds the pump. */
+    fun install(context: Context, memberInjector: MetroMemberInjector, buildInfo: EngineBuildInfo, companion: CompanionLink, lastOwnReadingAt: () -> Long?) {
         this.context = context.applicationContext
         this.memberInjector = memberInjector
         this.buildInfo = buildInfo
         this.companion = companion
-        // A snapshot came while the engine ran, and the app restarted for it: start from the snapshot
-        val snapshot = importPendingSnapshot()
-        // No session, no test run and no snapshot: the engine does not run, and neither may its scheduled work
-        if (snapshot == null && !isActive()) {
-            WorkManager.getInstance(this.context).cancelAllWork()
-            EngineKeepAlive.cancel(this.context)
-        }
+        WatchLoan.install(this.context, buildInfo.versionName, companion::sendToPhone, this, lastOwnReadingAt)
+        // A grant came while the engine ran, and the app restarted for it: start from it
+        val grant = importPendingGrant()
         when {
-            snapshot != null -> startFromSnapshot(snapshot)
-            // The watch held a pump session, or ran a test, when the app stopped: carry on with it
-            isActive()       -> start { it.medtrumWatchLink.start() }
+            grant != null          -> startEngine(grant)
+            WatchLoan.needsEngine  -> resumeEngine()
+            else                   -> {
+                WorkManager.getInstance(this.context).cancelAllWork()
+                EngineKeepAlive.cancel(this.context)
+            }
         }
     }
 
-    /**
-     * The handover snapshot arrived from the phone (see `HandoverSnapshot`): the cut down database, the
-     * settings and the pump session. The engine starts from it. When the engine already runs in this
-     * process, its database is open and its plugins started, so the app restarts once and takes the
-     * snapshot in at the start (see [install]).
-     */
-    fun onSnapshot(received: File) {
-        val pending = pendingSnapshotFile()
-        pending.parentFile?.mkdirs()
-        pending.delete()
-        if (!received.renameTo(pending)) {
-            received.copyTo(pending, overwrite = true)
-            received.delete()
-        }
-        if (graph != null) restartApp("a snapshot arrived while the engine ran")
-        else importPendingSnapshot()?.let { startFromSnapshot(it) }
-    }
-
-    /**
-     * The watch handed the pump back. The engine stops with the app process, which restarts at once without
-     * it (there is no session any more). A moment later, so the hand back message is sent first.
-     */
-    fun afterHandback() {
-        // A session that came during a test run goes back with it: the engine does not start again
-        stateFile().edit().putBoolean(TEST_RUN_KEY, false).commit()
-        graph?.appScope?.launch {
-            // The keep alive and the other engine work stop with the engine
-            WorkManager.getInstance(context).cancelAllWork()
-            EngineKeepAlive.cancel(context)
-            delay(HANDBACK_RESTART_DELAY_MS)
-            restartApp("the pump was handed back")
-        }
-    }
-
-    /**
-     * Stops a test run: the engine stops with the app process, which starts again at once without it. The
-     * phone was never without its patch, so there is nothing to hand back.
-     */
-    fun stopTestRun() {
-        stateFile().edit().putBoolean(TEST_RUN_KEY, false).commit()
-        WorkManager.getInstance(context).cancelAllWork()
-        EngineKeepAlive.cancel(context)
-        restartApp("the engine test run was stopped")
-    }
-
-    /** True while the engine runs: it holds a pump session, or it runs a test. Reads files only. */
-    fun isActive(): Boolean = hasSession() || isTestRun()
-
-    /** True while the engine runs without a pump session, from a snapshot the phone sent alone. */
-    fun isTestRun(): Boolean = stateFile().getBoolean(TEST_RUN_KEY, false)
-
-    private fun stateFile() = context.getSharedPreferences(EngineConfig.STATE_FILE, Context.MODE_PRIVATE)
-
-    /** True while the engine holds a pump session. Reads the settings file only. */
-    fun hasSession(): Boolean {
-        val prefs = context.getSharedPreferences(EngineBindings.PREFERENCES_FILE, Context.MODE_PRIVATE)
-        // "0" is the serial's default: no patch
-        val serial = prefs.getString(MedtrumStringNonKey.SnInput.key, "").orEmpty()
-        return serial.isNotEmpty() && serial != MedtrumStringNonKey.SnInput.defaultValue &&
-            !prefs.getBoolean(MedtrumBooleanNonKey.SessionMovedAway.key, false)
-    }
+    /** True while the engine runs: the companion then sends the watch's actions to it, not to the phone. */
+    fun isRunning(): Boolean = started
 
     /** The engine's screen, for the companion's menu. */
-    fun screenIntent(context: Context): Intent = Intent(context, MedtrumWatchActivity::class.java)
+    fun screenIntent(context: Context): Intent = Intent(context, LoanWatchActivity::class.java)
 
-    /** A message from the phone that is the engine's business. False when it is not. */
-    fun onMessageFromPhone(data: EventData): Boolean = when (data) {
-        // The session alone, when the phone could not write a snapshot
-        is EventData.MedtrumSessionToWatch -> {
-            if (!started) start(pumpSession = data.session) { it.medtrumWatchLink.start() }
-            else {
-                // The engine runs, with the virtual pump or another session: the driver must start with this
-                // session, so the app restarts once and the engine starts with it (see [install])
-                val graph = graph()
-                graph.appScope.launch {
-                    graph.medtrumWatchLink.takeIn(data.session)
-                    restartApp("a pump session arrived while the engine ran")
-                }
-            }
-            true
-        }
+    /** A message from the phone that is the loan's business. False when it is not. */
+    fun onMessageFromPhone(data: EventData): Boolean = WatchLoan.onMessage(data)
 
-        else                               -> false
+    /** The handover snapshot channel brought a file: a grant, checked by the loan first. */
+    fun onSnapshot(received: File) {
+        scope.launch { if (!WatchLoan.onGrant(received)) received.delete() }
     }
 
-    /**
-     * New readings from the watch's own G7 (companion). Kept only while the engine runs: in companion mode
-     * the engine is not built for them.
-     */
+    /** An action of the watch's own screens (`EventData.Action...`) while the engine runs: the engine answers it. */
+    fun onAction(data: EventData) {
+        graph?.takeIf { started }?.engineLoanHost?.onAction(data)
+    }
+
+    /** New readings from the watch's own G7 (companion). Kept only while the engine runs. */
     fun onGlucose(readings: List<GV>) {
         if (!started) return
         val graph = graph
         graph?.appScope?.launch {
             graph.watchG7Source.store(readings)
             readings.maxByOrNull { it.timestamp }?.let { graph.engineReporter.onReadingStored(it.timestamp, it.value) }
+            graph.engineLoanHost.onReading()
             graph.engineKeepAlive.onReading()
         }
     }
 
     /** The alarm of the keep alive: no CGM reading for a while (see [EngineKeepAlive]). */
     fun onKeepAliveAlarm() {
-        // Not started yet: the alarm started the app, and the engine's start runs the keep alive itself
         if (!started) return
         graph?.engineKeepAlive?.onAlarm()
     }
 
-    private class Snapshot(val settings: Map<String, String>, val pumpSession: String, val pumpIdentity: HandoverSnapshot.PumpIdentity?)
+    /** How the watch is doing, for its screen. Null while the engine does not run. */
+    suspend fun status(): LoanWatchStatus? = graph?.takeIf { started }?.engineLoanHost?.status()
 
-    private fun pendingSnapshotFile() = File(context.filesDir, PENDING_SNAPSHOT)
+    /** Sends the engine's log to the phone. */
+    suspend fun sendLog(): Boolean = graph?.engineLog?.sendToPhone() ?: false
+
+    // WatchLoan.Engine
+
+    override fun startFromGrant(file: File, epoch: Long) {
+        val pending = pendingGrantFile()
+        pending.parentFile?.mkdirs()
+        pending.delete()
+        if (!file.renameTo(pending)) {
+            file.copyTo(pending, overwrite = true)
+            file.delete()
+        }
+        if (graph != null) restartApp("a grant arrived while the engine ran")
+        else importPendingGrant()?.let { startEngine(it) } ?: WatchLoan.onTakeFailed(epoch)
+    }
+
+    override fun releaseAndHandBack(epoch: Long) {
+        val graph = graph?.takeIf { started }
+        if (graph == null) {
+            WatchLoan.onReleaseFailed(epoch, LoanRefusal.RELEASE_FAILED)
+            return
+        }
+        graph.engineLoanHost.releaseAndHandBack(epoch)
+    }
+
+    override fun sendRecords() {
+        graph?.takeIf { started }?.engineLoanHost?.sendRecords()
+    }
+
+    override fun onPhoneReading(reading: EventData.LoanPhoneReading) {
+        graph?.takeIf { started }?.engineLoanHost?.onPhoneReading(reading)
+    }
+
+    override fun onRecordsAcked(sequence: Long) {
+        graph?.takeIf { started }?.engineLoanHost?.onRecordsAcked(sequence)
+    }
+
+    /** The engine stops with the app process, which restarts at once without it. The log goes to the phone first. */
+    override fun stop() {
+        val graph = graph ?: return
+        graph.appScope.launch {
+            runCatching { graph.engineLog.sendToPhone() }
+            WorkManager.getInstance(context).cancelAllWork()
+            EngineKeepAlive.cancel(context)
+            delay(STOP_RESTART_DELAY_MS)
+            restartApp("the loan ended")
+        }
+    }
+
+    // Start
+
+    private class Grant(val epoch: Long, val settings: Map<String, String>, val pumpSession: String, val driver: PumpHandover.Driver, val pumpIdentity: HandoverSnapshot.PumpIdentity?)
+
+    private fun pendingGrantFile() = File(context.filesDir, PENDING_GRANT)
+
+    private fun stateFile() = context.getSharedPreferences(EngineConfig.STATE_FILE, Context.MODE_PRIVATE)
 
     /**
-     * Unpacks a waiting snapshot: its database becomes the engine's database (before anything opens it),
-     * its settings and pump session are returned to be applied at the start. A snapshot from another
-     * database version is refused: the engine could not open it.
+     * Unpacks a waiting grant: its database becomes the engine's database (before anything opens it), its settings,
+     * pump session and driver are returned for the start. A grant of another database version is refused: the
+     * engine could not open it (the watch checked this already, see [WatchLoan.onGrant]).
      */
-    private fun importPendingSnapshot(): Snapshot? {
-        val file = pendingSnapshotFile()
+    private fun importPendingGrant(): Grant? {
+        val file = pendingGrantFile()
         if (!file.exists()) return null
         try {
             val entries = mutableMapOf<String, ByteArray>()
@@ -203,73 +188,85 @@ object WatchEngine {
                 generateSequence { zip.nextEntry }.forEach { entries[it.name] = zip.readBytes() }
             }
             val manifest = HandoverSnapshot.decodeLines(entries[HandoverSnapshot.MANIFEST]?.decodeToString().orEmpty())
-            val version = manifest[HandoverSnapshot.KEY_DATABASE_VERSION]?.toIntOrNull()
-            if (version != DATABASE_VERSION) {
-                Log.e(TAG, "Handover snapshot refused: database version $version, the engine has $DATABASE_VERSION. Build the phone and the watch from the same code.")
-                return null
-            }
-            val database = entries[HandoverSnapshot.DATABASE] ?: run {
-                Log.e(TAG, "Handover snapshot refused: no database in it")
-                return null
-            }
-            // Before the engine is built: its config reads this
+            if (manifest[HandoverSnapshot.KEY_DATABASE_VERSION]?.toIntOrNull() != DATABASE_VERSION) return null
+            val database = entries[HandoverSnapshot.DATABASE] ?: return null
+            val driver = PumpHandover.Driver.entries.firstOrNull { it.name == manifest[LoanFiles.KEY_DRIVER] } ?: return null
+            val epoch = manifest[LoanFiles.KEY_EPOCH]?.toLongOrNull() ?: return null
             val engineeringMode = manifest[HandoverSnapshot.KEY_ENGINEERING_MODE].toBoolean()
-            val pumpSession = entries[HandoverSnapshot.PUMP_SESSION]?.decodeToString().orEmpty()
-            // A snapshot without a pump session is a test run: the phone kept the patch
             stateFile().edit()
                 .putBoolean(EngineConfig.ENGINEERING_MODE_KEY, engineeringMode)
-                .putBoolean(TEST_RUN_KEY, pumpSession.isEmpty())
+                .putString(KEY_DRIVER, driver.name)
+                .putLong(KEY_EPOCH, epoch)
                 .commit()
             val target = context.getDatabasePath(DATABASE_FILE)
             target.parentFile?.mkdirs()
             listOf("", "-wal", "-shm", "-journal").forEach { File(target.path + it).delete() }
             target.writeBytes(database)
-            Log.i(TAG, "Handover snapshot taken in: database ${database.size / 1024} KB, made ${manifest[HandoverSnapshot.KEY_CREATED_AT]} by ${manifest[HandoverSnapshot.KEY_BUILD_VERSION]}, engineering mode $engineeringMode, test run ${pumpSession.isEmpty()}")
-            return Snapshot(
+            LoanSnapshotIds.store(context, target)
+            Log.i(TAG, "AAPS on watch: grant of loan $epoch taken in, database ${database.size / 1024} KB, pump $driver")
+            return Grant(
+                epoch = epoch,
                 settings = HandoverSnapshot.decodeLines(entries[HandoverSnapshot.SETTINGS]?.decodeToString().orEmpty()),
-                pumpSession = pumpSession,
+                pumpSession = entries[HandoverSnapshot.PUMP_SESSION]?.decodeToString().orEmpty(),
+                driver = driver,
                 pumpIdentity = HandoverSnapshot.PumpIdentity.of(manifest)
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Handover snapshot could not be read", e)
+            Log.e(TAG, "AAPS on watch: the grant could not be read", e)
             return null
         } finally {
             file.delete()
         }
     }
 
-    /**
-     * Starts the engine from a snapshot: the phone's settings and the pump session go in before the plugins
-     * start, so the engine's Medtrum driver starts with its patch (the virtual pump in a test run without
-     * one). The loop goes to LGS (it lowers or stops the basal, never gives more: `WatchEngineSafetyPlugin`)
-     * before the running mode check starts, see `startEngine`.
-     */
-    private fun startFromSnapshot(snapshot: Snapshot) {
-        val pumpSession = snapshot.pumpSession.takeIf { it.isNotEmpty() }
-        start(settings = snapshot.settings, pumpSession = pumpSession, pumpIdentity = snapshot.pumpIdentity, setRunningMode = { graph -> lgs(graph) }) { graph ->
-            graph.medtrumWatchLink.start()
-            if (pumpSession == null) graph.medtrumWatchLink.note("----- Engine test run: no patch, the phone keeps it. Virtual pump, LGS.")
+    /** Starts the engine from a grant: the phone's settings, then the pump session, before the plugins start. */
+    private fun startEngine(grant: Grant) {
+        start(newLoanEpoch = grant.epoch) { graph ->
+            graph.startEngine(grant.settings, grant.driver, grant.pumpSession, grant.pumpIdentity)
         }
     }
 
-    /** True when the loop is in LGS now. */
-    private suspend fun lgs(graph: EngineGraph): Boolean = try {
-        val profile = graph.profileFunction.getProfile()
-        if (profile == null) {
-            graph.aapsLogger.warn(LTag.CORE, "Engine: no profile, the loop stays as it was")
-            graph.medtrumWatchLink.note("Engine: no profile, the loop stays as it was")
-            false
-        } else {
-            val done = graph.loop.handleRunningModeChange(RM.Mode.CLOSED_LOOP_LGS, Action.LGS_LOOP_MODE, Sources.Aaps, profile = profile)
-            graph.aapsLogger.info(LTag.CORE, "Engine: LGS ${if (done) "set" else "could not be set"}")
-            graph.medtrumWatchLink.note("Engine: profile ${graph.profileFunction.getProfileName()}, LGS ${if (done) "set" else "could not be set"}")
-            done
+    /** The watch holds the pump, or gives it back, after a restart: the engine carries on from its own files. */
+    private fun resumeEngine() {
+        val driver = PumpHandover.Driver.entries.firstOrNull { it.name == stateFile().getString(KEY_DRIVER, null) }
+        if (driver == null) {
+            Log.e(TAG, "AAPS on watch: the watch holds a loan but does not know its pump")
+            return
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        graph.aapsLogger.error(LTag.CORE, "Engine: LGS failed", e)
-        false
+        start(newLoanEpoch = null) { graph ->
+            val started = graph.startEngine(settings = null, driver = driver, pumpSession = null, pumpIdentity = null)
+            if (started) WatchLoan.checkResume(graph.engineLoanHost.lastGoodLoopAt)
+            started
+        }
+    }
+
+    /** Starts the engine once, as `MainApp` starts the phone. [newLoanEpoch] is set right after a grant. */
+    private fun start(newLoanEpoch: Long?, startEngine: suspend (EngineGraph) -> Boolean) {
+        val graph = graph()
+        graph.appScope.launch {
+            // The engine must never take the watch app down: a failure is logged and the loan told
+            try {
+                startMutex.withLock {
+                    if (!started) {
+                        if (!startEngine(graph)) {
+                            graph.engineLog.note("The pump could not be taken")
+                            newLoanEpoch?.let { WatchLoan.onTakeFailed(it) }
+                            return@launch
+                        }
+                        started = true
+                    }
+                }
+                val epoch = (WatchLoan.state.value as? WatchLoanState.Holding)?.epoch ?: (WatchLoan.state.value as? WatchLoanState.Returning)?.epoch
+                    ?: stateFile().getLong(KEY_EPOCH, 0L)
+                graph.engineLoanHost.start(epoch, newLoan = newLoanEpoch != null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                graph.aapsLogger.error(LTag.CORE, "Engine: start failed", e)
+                runCatching { graph.engineLog.note("Engine: start failed: ${e.javaClass.simpleName} ${e.message}") }
+                newLoanEpoch?.let { WatchLoan.onTakeFailed(it) }
+            }
+        }
     }
 
     /** Stops the app process and starts it again a moment later (the alarm brings it back). */
@@ -281,12 +278,9 @@ object WatchEngine {
         Process.killProcess(Process.myPid())
     }
 
-    /**
-     * The creator of an engine worker, for [EngineWorkerFactory]. Null when the engine neither runs nor holds
-     * a session: its work is cancelled then, and a worker that still comes must not build the engine.
-     */
+    /** The creator of an engine worker, for [EngineWorkerFactory]. Null when the engine does not run. */
     fun workerCreator(className: String): MetroWorkerCreator? {
-        if (graph == null && !isActive()) return null
+        if (graph == null && !WatchLoan.needsEngine) return null
         return graph().workerCreators.entries.firstOrNull { it.key.java.name == className }?.value
     }
 
@@ -296,37 +290,6 @@ object WatchEngine {
         val injector = graph().contributedMemberInjectors[target::class] ?: return false
         (injector as MembersInjector<Any>).injectMembers(target)
         return true
-    }
-
-    /**
-     * Starts the engine once, as `MainApp` starts the phone: the plugin list, then the plugins the settings
-     * enable, [setRunningMode], then the running mode check. [then] runs after that, on the engine's scope.
-     */
-    private fun start(
-        settings: Map<String, String>? = null,
-        pumpSession: String? = null,
-        pumpIdentity: HandoverSnapshot.PumpIdentity? = null,
-        setRunningMode: suspend (EngineGraph) -> Boolean = { true },
-        then: (EngineGraph) -> Unit
-    ) {
-        val graph = graph()
-        graph.appScope.launch {
-            // The engine must never take the watch app down: a failure is logged and the companion goes on
-            try {
-                startMutex.withLock {
-                    if (!started) {
-                        graph.startEngine(settings, pumpSession, pumpIdentity) { setRunningMode(graph) }
-                        started = true
-                    }
-                }
-                then(graph)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                graph.aapsLogger.error(LTag.CORE, "Engine: start failed", e)
-                runCatching { graph.medtrumWatchLink.note("Engine: start failed: ${e.javaClass.simpleName} ${e.message}") }
-            }
-        }
     }
 
     @Synchronized
@@ -345,10 +308,11 @@ object WatchEngine {
     /** Its own database file, so it is never taken for anything else on the watch. */
     private const val DATABASE_FILE = "aaps_engine.db"
 
-    private const val PENDING_SNAPSHOT = "handover/pending_snapshot.zip"
-    private const val TEST_RUN_KEY = "test_run"
+    private const val PENDING_GRANT = "handover/pending_grant.zip"
+    private const val KEY_DRIVER = "loan_driver"
+    private const val KEY_EPOCH = "loan_epoch"
     private const val RESTART_DELAY_MS = 2_000L
-    private const val HANDBACK_RESTART_DELAY_MS = 5_000L
+    private const val STOP_RESTART_DELAY_MS = 5_000L
     private const val TAG = "AAPS-Engine"
 
     private val startMutex = Mutex()

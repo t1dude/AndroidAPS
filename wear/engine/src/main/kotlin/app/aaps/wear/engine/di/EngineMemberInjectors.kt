@@ -1,7 +1,6 @@
 package app.aaps.wear.engine.di
 
 import app.aaps.core.interfaces.di.FeatureMemberInjectors
-import app.aaps.wear.engine.medtrum.MedtrumWatchActivity
 import app.aaps.wear.engine.receivers.CarbSuggestionReceiver
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
@@ -15,12 +14,6 @@ import dev.zacsweers.metro.Provides
 @ContributesTo(AppScope::class)
 @BindingContainer
 object EngineMemberInjectors {
-
-    @Provides
-    @FeatureMemberInjectors
-    @IntoMap
-    @ClassKey(MedtrumWatchActivity::class)
-    fun bindMedtrumWatchActivity(injector: MembersInjector<MedtrumWatchActivity>): MembersInjector<*> = injector
 
     @Provides
     @FeatureMemberInjectors

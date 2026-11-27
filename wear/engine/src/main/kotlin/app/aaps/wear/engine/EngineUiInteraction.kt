@@ -10,7 +10,7 @@ import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.AlarmSound
 import app.aaps.core.interfaces.ui.UiInteraction
-import app.aaps.wear.engine.medtrum.MedtrumWatchActivity
+import app.aaps.wear.engine.loan.LoanWatchActivity
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
@@ -29,8 +29,8 @@ class EngineUiInteraction(
     private val aapsLogger: AAPSLogger
 ) : UiInteraction {
 
-    override val mainActivity: KClass<*> = MedtrumWatchActivity::class
-    override val errorHelperActivity: KClass<*> = MedtrumWatchActivity::class
+    override val mainActivity: KClass<*> = LoanWatchActivity::class
+    override val errorHelperActivity: KClass<*> = LoanWatchActivity::class
 
     override fun runAlarm(status: String, title: String, sound: AlarmSound?) {
         aapsLogger.warn(LTag.CORE, "Engine alarm: $title - $status")

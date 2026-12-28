@@ -1,6 +1,8 @@
 package app.aaps.core.interfaces.rx.weardata
 
 import app.aaps.core.interfaces.alerts.EatReminderAction
+import app.aaps.core.interfaces.handover.LoanRefusal
+import app.aaps.core.interfaces.handover.LoanStopReason
 import app.aaps.core.data.model.CarbsType
 import app.aaps.core.interfaces.overview.InsulinDirection
 import app.aaps.core.interfaces.overview.SmbState
@@ -811,4 +813,107 @@ sealed class EventData : Event() {
         /** The sensor refused the watch. [CgmWatchStatus.detail] says why. */
         REFUSED
     }
+
+    // AAPS on watch (a loan, see `PhoneLoanMachine` and `WatchLoanMachine`). Every message carries a [LoanHeader].
+    // The messages marked "slot" must arrive, so they go through `LoanLink`. The others are only good at once.
+
+    /**
+     * What every loan message carries. [protocol] is the sender's loan protocol: a device drops a message of another
+     * protocol (`LOAN_PROTOCOL`), except [LoanRevoke], which every version reads. [epoch] is the sender's epoch,
+     * [messageId] is unique per message: a receiver drops a message it has seen.
+     */
+    @Serializable
+    data class LoanHeader(val protocol: Int, val epoch: Long, val messageId: String, val sentAt: Long)
+
+    /** Wear -> Mobile: the watch asks for the pump. The phone answers with the grant or [LoanRefused]. */
+    @Serializable
+    data class LoanRequest(
+        val header: LoanHeader,
+        val requestId: String,
+        /** The version name of the watch app and its database version, which must be the phone's. */
+        val versionName: String,
+        val databaseVersion: Int,
+        val timeZone: String
+    ) : EventData()
+
+    /** Mobile -> Wear: the phone does not lend the pump for [requestId]. */
+    @Serializable
+    data class LoanRefused(val header: LoanHeader, val requestId: String, val reason: LoanRefusal) : EventData()
+
+    /** Mobile -> Wear: Start was tapped on the phone. The watch runs its own checks and asks for the pump. */
+    @Serializable
+    data class LoanStartAsk(val header: LoanHeader) : EventData()
+
+    /** Wear -> Mobile: the watch did not start after [LoanStartAsk]. */
+    @Serializable
+    data class LoanStartRefused(val header: LoanHeader, val reason: LoanRefusal) : EventData()
+
+    /** Mobile -> Wear: End was tapped on the phone. The watch runs its own checks and hands the pump back. */
+    @Serializable
+    data class LoanEndAsk(val header: LoanHeader) : EventData()
+
+    /** Wear -> Mobile: the watch did not end after [LoanEndAsk]. It still has the pump. */
+    @Serializable
+    data class LoanEndRefused(val header: LoanHeader, val reason: LoanRefusal) : EventData()
+
+    /**
+     * Wear -> Mobile, slot: the watch rejects the grant of [requestId]. [grantEpoch] is the epoch of the grant, or
+     * `UNKNOWN_EPOCH` when no grant arrived. The phone then takes its pump back.
+     */
+    @Serializable
+    data class LoanGrantRejected(val header: LoanHeader, val requestId: String, val grantEpoch: Long, val reason: LoanRefusal) : EventData()
+
+    /** Wear -> Mobile, slot: the watch holds the pump of loan `header.epoch`. */
+    @Serializable
+    data class LoanHolding(val header: LoanHeader) : EventData()
+
+    /** Mobile -> Wear, slot: the phone stored the watch's record batches up to [sequence]. */
+    @Serializable
+    data class LoanRecordsAck(val header: LoanHeader, val sequence: Long) : EventData()
+
+    /** Mobile -> Wear, slot: the phone has the pump back from the hand back of loan `header.epoch`. */
+    @Serializable
+    data class LoanHandBackAck(val header: LoanHeader) : EventData()
+
+    /**
+     * Mobile -> Wear, slot: the phone took the pump back and runs loan `header.epoch` now. A watch that holds an
+     * older loan stops at once. Read by every protocol version.
+     */
+    @Serializable
+    data class LoanRevoke(val header: LoanHeader) : EventData()
+
+    /** Wear -> Mobile, slot: the watch stopped holding the pump. */
+    @Serializable
+    data class LoanStopped(val header: LoanHeader, val reason: LoanStopReason) : EventData()
+
+    /**
+     * Mobile -> Wear: a reading of the phone's own sensor link during a loan. When the watch misses a reading of
+     * its own, its loop uses this one. [trendArrow] is a `TrendArrow` name.
+     */
+    @Serializable
+    data class LoanPhoneReading(val header: LoanHeader, val timestamp: Long, val mgdl: Double, val trendArrow: String) : EventData()
+
+    /** Both ways: is the other device there? It answers with [LoanPong]. */
+    @Serializable
+    data class LoanPing(val header: LoanHeader, val pingId: String) : EventData()
+
+    /** The answer to [LoanPing]. [phoneMayCommand] is set by the phone: true while the phone has the pump. */
+    @Serializable
+    data class LoanPong(val header: LoanHeader, val pingId: String, val phoneMayCommand: Boolean? = null) : EventData()
+
+    /**
+     * Mobile -> Wear: a command of the user on the phone while the watch has the pump. [command] is the text of a
+     * `ClientControlMessage`, the same as a client sends to its master. The watch runs a [commandId] once, and not at
+     * all after [validUntil]. The phone never sends a command a second time.
+     */
+    @Serializable
+    data class LoanCommand(val header: LoanHeader, val commandId: Long, val validUntil: Long, val command: String) : EventData()
+
+    /** Wear -> Mobile: how [LoanCommand] went. [ack] is the text of an `AckEnvelope`. */
+    @Serializable
+    data class LoanCommandReply(val header: LoanHeader, val commandId: Long, val ack: String) : EventData()
+
+    /** Wear -> Mobile: how a bolus of the user runs on the watch. [progress] is the text of a `ProgressEnvelope`. */
+    @Serializable
+    data class LoanBolusProgress(val header: LoanHeader, val progress: String) : EventData()
 }

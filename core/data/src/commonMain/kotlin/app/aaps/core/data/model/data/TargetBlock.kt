@@ -1,7 +1,9 @@
 package app.aaps.core.data.model.data
 
 import kotlin.time.Duration.Companion.days
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class TargetBlock(val duration: Long, val lowTarget: Double, val highTarget: Double)
 
 fun List<TargetBlock>.checkSanity(): Boolean {

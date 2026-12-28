@@ -27,9 +27,10 @@ import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.data.ue.ValueWithUnit
 import app.aaps.core.interfaces.aps.APSResult
-import kotlinx.coroutines.flow.Flow
+import app.aaps.core.interfaces.handover.LoanRecordBatch
 import kotlin.reflect.KClass
 import kotlin.time.Clock
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Read-only diagnostics gathered before a startup VACUUM.
@@ -68,6 +69,21 @@ interface PersistenceLayer {
      *  Clear all DB tables
      */
     suspend fun clearDatabases()
+
+    /**
+     * The history the watch needs to take over the pump (AAPS on watch): the records from [since] on, and the
+     * profile switches and the running mode that were in force then. With their ids, see [importLoanHistory].
+     */
+    suspend fun exportLoanHistory(since: Long): LoanRecordBatch
+
+    /**
+     * Stores the history another device exported with [exportLoanHistory], with the ids it has there. Only for an
+     * empty database: an id that is already used makes it fail, and then nothing is stored.
+     */
+    suspend fun importLoanHistory(history: LoanRecordBatch)
+
+    /** The version of the database, which two devices must share to exchange records. */
+    val databaseVersion: Int
 
     /**
      *  Clear ApsResults table

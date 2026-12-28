@@ -4,10 +4,12 @@ import app.aaps.core.data.iob.Iob
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.serialization.Serializable
 
 /**
  * Insulin configuration holds info about insulin
  */
+@Serializable
 data class ICfg(
     /**
      * Insulin name

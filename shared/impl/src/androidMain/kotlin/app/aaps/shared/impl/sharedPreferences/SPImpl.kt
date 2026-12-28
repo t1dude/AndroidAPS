@@ -180,7 +180,8 @@ class SPImpl(
     private fun intOf(value: Any?, defaultValue: Int): Int = when (value) {
         is Long   -> if (value in Int.MIN_VALUE..Int.MAX_VALUE) value.toInt() else defaultValue
         is Number -> value.toDouble().let { if (it.isFinite() && it >= Int.MIN_VALUE.toDouble() && it <= Int.MAX_VALUE.toDouble()) it.roundToInt() else defaultValue }
-        is String -> SafeParse.stringToInt(value, defaultValue)
+        // putDouble writes text on this branch, so a decimal can come as text too.
+        is String -> value.trim().toLongOrNull()?.let { intOf(it, defaultValue) } ?: intOf(SafeParse.stringToDouble(value, Double.NaN), defaultValue)
         else      -> defaultValue
     }
 
@@ -188,7 +189,7 @@ class SPImpl(
         is Long   -> value
         is Int    -> value.toLong()
         is Number -> value.toDouble().let { if (it.isFinite()) it.roundToLong() else defaultValue }
-        is String -> SafeParse.stringToLong(value, defaultValue)
+        is String -> value.trim().toLongOrNull() ?: longOf(SafeParse.stringToDouble(value, Double.NaN), defaultValue)
         else      -> defaultValue
     }
 
@@ -202,11 +203,13 @@ class SPImpl(
     override fun putBoolean(resourceID: Int, value: Boolean) =
         sharedPreferences.edit().putBoolean(context.getString(resourceID), value).apply()
 
+    // As text, as the editor writes it: a Float changes the value (0.2 is read back as 0.20000000298023224).
+    // getDouble still reads a Float that an older build wrote.
     override fun putDouble(key: String, value: Double) =
-        sharedPreferences.edit().putFloat(key, value.toFloat()).apply()
+        sharedPreferences.edit().putString(key, value.toString()).apply()
 
     override fun putDouble(resourceID: Int, value: Double) =
-        sharedPreferences.edit().putFloat(context.getString(resourceID), value.toFloat()).apply()
+        sharedPreferences.edit().putString(context.getString(resourceID), value.toString()).apply()
 
     override fun putLong(key: String, value: Long) =
         sharedPreferences.edit().putLong(key, value).apply()

@@ -11,6 +11,7 @@ import app.aaps.core.data.model.FD
 import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.HR
+import app.aaps.core.data.model.HasIDs
 import app.aaps.core.data.model.NE
 import app.aaps.core.data.model.PS
 import app.aaps.core.data.model.RM
@@ -31,11 +32,14 @@ import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.DatabaseMaintenanceInfo
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.db.VacuumResult
+import app.aaps.core.interfaces.handover.LoanRecord
+import app.aaps.core.interfaces.handover.LoanRecordBatch
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.database.AppRepository
+import app.aaps.database.DATABASE_VERSION
 import app.aaps.database.VacuumOutcome
 import app.aaps.database.entities.Bolus
 import app.aaps.database.entities.BolusCalculatorResult
@@ -60,11 +64,12 @@ import app.aaps.database.transactions.CancelCurrentTemporaryRunningModeIfAnyTran
 import app.aaps.database.transactions.CancelCurrentTemporaryTargetIfAnyTransaction
 import app.aaps.database.transactions.CancelProfileSwitchTransaction
 import app.aaps.database.transactions.CancelRunningModeTransaction
-import app.aaps.database.transactions.ChangeRecordsEndTransaction
 import app.aaps.database.transactions.CancelTherapyEventTransaction
 import app.aaps.database.transactions.CgmSourceTransaction
+import app.aaps.database.transactions.ChangeRecordsEndTransaction
 import app.aaps.database.transactions.ConfirmTemporaryIdsTransaction
 import app.aaps.database.transactions.CutCarbsTransaction
+import app.aaps.database.transactions.ImportRecordsTransaction
 import app.aaps.database.transactions.InsertAndCancelCurrentTemporaryTargetTransaction
 import app.aaps.database.transactions.InsertBolusWithTempIdTransaction
 import app.aaps.database.transactions.InsertIfNewByTimestampCarbsTransaction
@@ -139,13 +144,13 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlin.reflect.KClass
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import kotlin.reflect.KClass
-import kotlin.time.Duration.Companion.milliseconds
 
 @ContributesBinding(AppScope::class)
 @SingleIn(AppScope::class)
@@ -170,6 +175,48 @@ class PersistenceLayerImpl(
     override suspend fun clearDatabases() = repository.clearDatabases()
     override val databaseClearedFlow: Flow<Unit> get() = repository.databaseClearedFlow()
     override suspend fun clearApsResults() = repository.clearApsResults()
+
+    override val databaseVersion: Int = DATABASE_VERSION
+
+    override suspend fun exportLoanHistory(since: Long): LoanRecordBatch = withContext(aapsIoDispatcher) {
+        LoanRecordBatch(
+            epoch = 0L,
+            sequence = 0L,
+            createdAt = dateUtil.now(),
+            boluses = getBolusesFromTimeIncludingInvalid(since, true).asOriginals(),
+            carbs = getCarbsFromTimeIncludingInvalid(since, true).asOriginals(),
+            temporaryBasals = getTemporaryBasalsStartingFromTimeIncludingInvalid(since, true).asOriginals(),
+            extendedBoluses = getExtendedBolusStartingFromTimeIncludingInvalid(since, true).asOriginals(),
+            temporaryTargets = getTemporaryTargetDataIncludingInvalidFromTime(since, true).asOriginals(),
+            profileSwitches = (listOfNotNull(getProfileSwitchActiveAt(since), getPermanentProfileSwitchActiveAt(since)) + getProfileSwitchesIncludingInvalidFromTime(since, true)).asOriginals(),
+            effectiveProfileSwitches = (listOfNotNull(getEffectiveProfileSwitchActiveAt(since)) + getEffectiveProfileSwitchesIncludingInvalidFromTime(since, true)).asOriginals(),
+            runningModes = (listOfNotNull(getRunningModeActiveAtOrNull(since), getPermanentRunningModeActiveAt(since)) + getRunningModesIncludingInvalidFromTime(since, true)).asOriginals(),
+            therapyEvents = getTherapyEventDataIncludingInvalidFromTime(since, true).asOriginals(),
+            glucoseValues = getBgReadingsDataFromTime(since, true).asOriginals(),
+            bolusCalculatorResults = getBolusCalculatorResultsIncludingInvalidFromTime(since, true).asOriginals()
+        )
+    }
+
+    private fun <T : HasIDs> List<T>.asOriginals(): List<LoanRecord<T>> =
+        filter { it.id > 0L && it.referenceId == null }.distinctBy { it.id }.map { LoanRecord(it.id, original = true, record = it) }
+
+    override suspend fun importLoanHistory(history: LoanRecordBatch) = withContext(aapsIoDispatcher) {
+        repository.runTransactionSuspend(
+            ImportRecordsTransaction(
+                glucoseValues = history.glucoseValues.map { it.record.toDb() },
+                boluses = history.boluses.map { it.record.toDb() },
+                carbs = history.carbs.map { it.record.toDb() },
+                temporaryBasals = history.temporaryBasals.map { it.record.toDb() },
+                extendedBoluses = history.extendedBoluses.map { it.record.toDb() },
+                temporaryTargets = history.temporaryTargets.map { it.record.toDb() },
+                profileSwitches = history.profileSwitches.map { it.record.toDb() },
+                effectiveProfileSwitches = history.effectiveProfileSwitches.map { it.record.toDb() },
+                runningModes = history.runningModes.map { it.record.toDb() },
+                therapyEvents = history.therapyEvents.map { it.record.toDb() },
+                bolusCalculatorResults = history.bolusCalculatorResults.map { it.record.toDb() }
+            )
+        )
+    }
     override suspend fun cleanupDatabase(olderThan: Long, deleteTrackedChanges: Boolean): String = withContext(aapsIoDispatcher) {
         repository.cleanupDatabase(olderThan, deleteTrackedChanges)
     }

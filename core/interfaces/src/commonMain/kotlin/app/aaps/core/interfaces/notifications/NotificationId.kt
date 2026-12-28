@@ -95,6 +95,15 @@ enum class NotificationId(
     // Pump — EOPatch
     EOFLOW_PATCH_ALERT(URGENT, PUMP, allowMultiple = true),
 
+    // AAPS on watch (a loan of the pump to the watch, see PhoneLoan)
+    LOAN_WATCH_DID_NOT_CONFIRM(URGENT, PUMP),
+    LOAN_NO_UPDATES(URGENT, PUMP),
+    LOAN_WATCH_STOPPED(URGENT, PUMP),
+    LOAN_CANT_REACH_PUMP(URGENT, PUMP),
+    LOAN_STATE_UNREADABLE(URGENT, PUMP),
+    LOAN_OTHER_CONTROLLER(URGENT, PUMP),
+    LOAN_AUDIT(IMPORTANT, PUMP),
+
     // Pump — Dana emulator
     PUMP_EMULATOR_DISPLAY(INFO, PUMP),
 

@@ -62,6 +62,12 @@ interface ClientControlActionDispatcher {
      */
     fun stopBolus() {}
 
+    /**
+     * AAPS on watch: true while the watch has the pump. This phone then does nothing itself: what the user does goes
+     * to the watch, the same way as from a client to its master.
+     */
+    val watchHasPump: Boolean get() = false
+
     /** The closed set of actions dispatchable through the round-trip channel. */
     sealed interface Command {
 

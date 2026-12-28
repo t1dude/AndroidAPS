@@ -3,7 +3,9 @@ package app.aaps.core.data.model
 import app.aaps.core.data.time.systemUtcOffsetAt
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.hours
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class CA(
     override var id: Long = 0,
     override var version: Int = 0,

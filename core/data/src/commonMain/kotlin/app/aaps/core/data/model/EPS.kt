@@ -3,12 +3,14 @@ package app.aaps.core.data.model
 import app.aaps.core.data.model.data.Block
 import app.aaps.core.data.model.data.TargetBlock
 import app.aaps.core.data.time.systemUtcOffsetAt
+import kotlinx.serialization.Serializable
 
 /**
  * Effective profile switch: the profile the pump really runs, from [timestamp] until the next EPS. It has no
  * duration. How long a switch lasts belongs to the request, the [PS], and only there: a copy here would go stale
  * when the PS changes, for example when a scene is made longer.
  */
+@Serializable
 data class EPS(
     override var id: Long = 0,
     override var version: Int = 0,

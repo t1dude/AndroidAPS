@@ -14,7 +14,7 @@ import androidx.core.app.NotificationCompat
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.wear.R
-import dev.zacsweers.metro.AppScope
+import app.aaps.wear.di.WearScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 
@@ -33,7 +33,7 @@ import dev.zacsweers.metro.SingleIn
  * Adapted from `CgmAlarmWear` in nightscout/AndroidAPS pull request 5397 by t1dude (commit
  * `bec1b16ba20`), see the NOTICE file of this module.
  */
-@SingleIn(AppScope::class)
+@SingleIn(WearScope::class)
 @Inject
 class WatchLowAlarm(
     private val context: Context,

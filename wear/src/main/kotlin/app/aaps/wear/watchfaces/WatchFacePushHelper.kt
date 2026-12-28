@@ -13,17 +13,17 @@ import app.aaps.core.interfaces.rx.events.EventWearToMobile
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.core.keys.PushedWatchfaceId
+import app.aaps.wear.di.WearScope
 import app.aaps.wear.watchfaces.WatchFacePushHelper.Companion.KEY_FACE_INSTALLED
-import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.IOException
 
 /**
  * The Watch Face Format faces embedded in the wear app, one per `face` flavor of
@@ -76,7 +76,7 @@ enum class PushedFace(val id: String) {
  * the data handler, the menu and the data layer service - and two installs ran side by side after
  * all, exactly the race the lock exists to stop. Seen on a Galaxy Watch 5.
  */
-@SingleIn(AppScope::class)
+@SingleIn(WearScope::class)
 @Inject
 class WatchFacePushHelper(
     private val context: Context,

@@ -5,8 +5,11 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * The rule of direct-to-watch: a reading the watch takes from the sensor itself reaches the loop
+ * The rule of direct-to-watch: a reading the watch takes from the sensor itself reaches the phone's loop
  * only through the phone, and only when the phone asked for it.
+ *
+ * AAPS on watch is the one other way: while the watch has the pump, the engine (`:wear:engine`) loops on the watch and
+ * gets the readings through `WatchEngineHook.onGlucose`, which keeps none unless that engine runs.
  *
  * The loop only gets glucose through `insertCgmSourceData` on the phone. So the rule holds when
  * (1) the watch app cannot store glucose at all, (2) the direct-to-watch code sends the phone only

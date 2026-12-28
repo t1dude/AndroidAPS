@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The keep alive's alarm holds the watch awake for one run (EngineKeepAlive) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <!-- AAPS on watch: the watch's screen of a loan of the pump -->
+        <activity
+            android:name=".loan.LoanWatchActivity"
+            android:exported="false"
+            android:taskAffinity="" />
+        <!-- AAPS on watch: the "not looping" alarm, set ahead (LoanAlarms) -->
+        <receiver
+            android:name=".loan.LoanAlarms$LoanAlarmReceiver"
+            android:exported="false" />
+        <!-- The engine's keep alive when no CGM reading comes (EngineKeepAlive) -->
+        <receiver
+            android:name=".EngineKeepAliveReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".EngineRestartReceiver"
+            android:exported="false" />
+        <!-- The silence of an alert has ended, or a booked alert is due (WatchAlertPlatform) -->
+        <receiver
+            android:name="app.aaps.implementation.alerts.AlertWakeReceiver"
+            android:exported="false" />
+    </application>
+
+</manifest>

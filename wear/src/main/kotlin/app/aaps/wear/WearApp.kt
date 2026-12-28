@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.preference.PreferenceManager
+import androidx.work.Configuration
 import app.aaps.core.interfaces.di.MetroMemberInjector
 import app.aaps.core.interfaces.di.injectMetroMembers
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -18,6 +19,7 @@ import app.aaps.wear.complications.circle.GlucoseCircleUpdater
 import app.aaps.wear.complications.cwf.CwfComplicationUpdater
 import app.aaps.wear.di.WearGraph
 import app.aaps.wear.events.EventWearPreferenceChange
+import app.aaps.wear.handover.WatchEngineHook
 import app.aaps.wear.watchdirect.WatchDirect
 import app.aaps.wear.watchfaces.WatchFacePushHelper
 import dev.zacsweers.metro.Inject
@@ -27,14 +29,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-class WearApp : Application(), MetroMemberInjector {
+class WearApp : Application(), MetroMemberInjector, Configuration.Provider {
+
+    /**
+     * Only the AAPS engine uses WorkManager, and its factory builds the workers. The default start of WorkManager is
+     * removed in the manifest, so this one is used.
+     */
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().apply { WatchEngineHook.workerFactory()?.let { setWorkerFactory(it) } }.build()
 
     /** Built once, on first use, because Android constructs this class before anything can be injected. */
     private val graph: WearGraph by lazy { createGraphFactory<WearGraph.Factory>().create(this) }
 
     @Suppress("UNCHECKED_CAST")
     override fun injectMembers(target: Any): Boolean {
-        val injector = graph.memberInjectors[target::class] ?: return false
+        val injector = graph.memberInjectors[target::class] ?: return WatchEngineHook.injectMembers(target)
         (injector as MembersInjector<Any>).injectMembers(target)
         return true
     }
@@ -78,6 +87,8 @@ class WearApp : Application(), MetroMemberInjector {
         cwfComplicationUpdater.start()
         // Direct-to-watch: listens for the phone turning it on, and picks a set-up sensor up again after a restart
         watchDirect.start()
+        // AAPS on watch: the engine, built only while the watch has the pump (full app only)
+        WatchEngineHook.install(this, this, rxBus, aapsLogger) { watchDirect.isBatteryRestricted }
         // Keeps the pictures of the overview face up to date: the "min ago" in the BG circle and the insulin now line
         glucoseCircleUpdater.start()
         PreferenceManager.getDefaultSharedPreferences(this).registerOnSharedPreferenceChangeListener(preferenceChangeListener)

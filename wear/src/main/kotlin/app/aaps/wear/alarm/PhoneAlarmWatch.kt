@@ -18,7 +18,7 @@ import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.wear.R
-import dev.zacsweers.metro.AppScope
+import app.aaps.wear.di.WearScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 
@@ -38,7 +38,7 @@ import dev.zacsweers.metro.SingleIn
  * only vibrates, as the phone's alarm does then, see [DoNotDisturbRule]. It also only vibrates when the user chose
  * Vibrate for the alarm's kind on the phone ([EventData.AlarmRinging.vibrateOnly]).
  */
-@SingleIn(AppScope::class)
+@SingleIn(WearScope::class)
 @Inject
 class PhoneAlarmWatch(
     private val context: Context,

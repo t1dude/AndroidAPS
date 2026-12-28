@@ -52,6 +52,8 @@ android {
             isDefault = true
             applicationId = "info.nightscout.androidaps"
             dimension = "standard"
+            // The engine's modules need the phone's minimum
+            minSdk = Versions.minSdk
             resValue("string", "app_name", "AAPS")
             resValue("string", "label_actions_activity", "AAPS")
             resValue("color", "flavor_header_color", "#B0BEC5")
@@ -93,6 +95,12 @@ android {
             resValue("color", "flavor_header_color", "#64E86A")
             versionName = Versions.appVersion + "-aapsclient3"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_greenowl"
+        }
+    }
+    // Only the full app has the AAPS engine (:wear:engine). The others get a stand-in that says so.
+    sourceSets {
+        listOf("pumpcontrol", "aapsclient", "aapsclient2", "aapsclient3").forEach { flavor ->
+            named(flavor) { kotlin.directories.add("src/noEngine/kotlin") }
         }
     }
     buildFeatures {
@@ -223,6 +231,11 @@ dependencies {
     // through app.aaps.wear.watchdirect.WatchSensorLink.
     implementation(project(":plugins:source:dexcomg7:driver"))
     implementation(project(":plugins:source:dexcomg7:libkeks"))
+    // AAPS on watch: the loop and the pump drivers, run by the watch while it has the pump. Used only through
+    // app.aaps.wear.handover.WatchEngineHook.
+    "fullImplementation"(project(":wear:engine"))
+    // WearApp configures WorkManager for the engine's workers, in every flavour
+    implementation(libs.androidx.work.runtime)
 
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core)

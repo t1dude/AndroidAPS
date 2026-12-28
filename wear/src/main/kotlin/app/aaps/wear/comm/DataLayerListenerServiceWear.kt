@@ -23,6 +23,7 @@ import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.shared.impl.weardata.ZipWatchfaceFormat
 import app.aaps.wear.R
 import app.aaps.wear.events.EventWearPreferenceChange
+import app.aaps.wear.handover.WatchEngineHook
 import app.aaps.wear.heartrate.HeartRateListener
 import app.aaps.wear.interaction.menus.MainMenuActivity
 import app.aaps.wear.watchfaces.WatchFacePushHelper
@@ -84,7 +85,8 @@ class DataLayerListenerServiceWear : WearableListenerService() {
         // touches the listeners, so it stays where the collector is.
         rxBus.toFlow(EventWearToMobile::class)
             .collectResilient(scope, aapsLogger, LTag.WEAR, start = CoroutineStart.UNDISPATCHED) {
-                withContext(Dispatchers.IO) { sendMessage(rxPath, it.payload.serialize()) }
+                // AAPS on watch: while the watch has the pump, its engine answers the watch's screens
+                if (!WatchEngineHook.routesToEngine(it.payload)) withContext(Dispatchers.IO) { sendMessage(rxPath, it.payload.serialize()) }
             }
         rxBus.toFlow(EventWearDataToMobile::class)
             .collectResilient(scope, aapsLogger, LTag.WEAR, start = CoroutineStart.UNDISPATCHED) {
@@ -133,7 +135,8 @@ class DataLayerListenerServiceWear : WearableListenerService() {
                 // went into the log file on every sync, and the type is logged by its handler anyway.
                 aapsLogger.debug(LTag.WEAR, "onMessageReceived: ${messageEvent.data.size}")
                 val command = EventData.deserialize(String(messageEvent.data))
-                rxBus.send(command.also { it.sourceNodeId = messageEvent.sourceNodeId })
+                if (WatchEngineHook.dropsPhoneData(command)) aapsLogger.debug(LTag.WEAR, "Not shown, the watch has the pump: ${command::class.simpleName}")
+                else rxBus.send(command.also { it.sourceNodeId = messageEvent.sourceNodeId })
                 // Use this sender
                 transcriptionNodeId = messageEvent.sourceNodeId
                 aapsLogger.debug(LTag.WEAR, "Updated node: $transcriptionNodeId")
@@ -165,7 +168,10 @@ class DataLayerListenerServiceWear : WearableListenerService() {
                 rxBus.send(EventWearToMobile(EventData.CancelBolus(System.currentTimeMillis())))
             }
 
-            INTENT_WEAR_TO_MOBILE      -> sendMessage(rxPath, intent.extras?.getString(KEY_ACTION_DATA))
+            INTENT_WEAR_TO_MOBILE      -> intent.extras?.getString(KEY_ACTION_DATA)?.let { data ->
+                if (!WatchEngineHook.routesToEngine(EventData.deserialize(data))) sendMessage(rxPath, data)
+            }
+
             INTENT_CANCEL_NOTIFICATION -> (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(CHANGE_NOTIF_ID)
         }
         return START_STICKY

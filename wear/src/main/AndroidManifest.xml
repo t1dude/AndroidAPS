@@ -65,6 +65,18 @@
             android:required="false"
             tools:node="replace" />
 
+        <!-- WearApp configures WorkManager itself (Configuration.Provider) -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
         <meta-data
             android:name="com.google.android.wearable.standalone"
             android:value="false" />
@@ -157,6 +169,15 @@
 
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+            </intent-filter>
+
+            <!-- AAPS on watch: the phone's messages of a loan of the pump start the app when it does not run -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/aaps_loan"
+                    android:scheme="wear" />
             </intent-filter>
 
             <intent-filter>

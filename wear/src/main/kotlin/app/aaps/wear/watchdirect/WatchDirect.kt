@@ -15,6 +15,8 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import app.aaps.core.data.model.GV
+import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.pump.ble.BleCentral
@@ -24,7 +26,8 @@ import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.wear.R
 import app.aaps.wear.comm.DataHandlerWear
 import app.aaps.wear.data.ComplicationDataRepository
-import dev.zacsweers.metro.AppScope
+import app.aaps.wear.di.WearScope
+import app.aaps.wear.handover.WatchEngineHook
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
@@ -61,7 +64,7 @@ import kotlinx.coroutines.launch
  * module. Fixes by stavlor, and by olorinmaia: #250, and #251 (the watch sleeps between readings
  * and wakes just before the sensor).
  */
-@SingleIn(AppScope::class)
+@SingleIn(WearScope::class)
 @Inject
 class WatchDirect(
     private val context: Context,
@@ -119,6 +122,9 @@ class WatchDirect(
     val isBatteryUnrestricted: Boolean
         get() = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 
+    /** True when the watch may put the app to sleep, and the user can change that. */
+    val isBatteryRestricted: Boolean get() = canAskForUnrestrictedBattery && !isBatteryUnrestricted
+
     /**
      * True when the watch has a screen where the user can allow unrestricted battery use.
      *
@@ -156,7 +162,9 @@ class WatchDirect(
         scope.launch { rxBus.toFlow(EventData.CgmWatchDirect::class).collect { handle(it) } }
         scope.launch {
             rxBus.toFlow(EventData.SingleBg::class).collect {
-                if (it.dataset == 0 && !it.fromSensor) {
+                // While the watch has the pump these come from its own engine: the phone is not heard, and the watch
+                // raises its own low alarm
+                if (it.dataset == 0 && !it.fromSensor && !WatchEngineHook.isEngineRunning()) {
                     lastPhoneReadingAt = WatchDirectReadings.newestPhoneReading(lastPhoneReadingAt, it.timeStamp)
                     // The phone's newest reading says which watch readings arrived. The phone is
                     // reachable now, so the ones it still misses go again.
@@ -360,7 +368,7 @@ class WatchDirect(
             address = address ?: waitingForPermission?.address,
             latestReadingAt = latestReadingAt,
             detail = refusal.takeIf { state == EventData.CgmWatchState.REFUSED },
-            batteryRestricted = state != EventData.CgmWatchState.OFF && canAskForUnrestrictedBattery && !isBatteryUnrestricted
+            batteryRestricted = state != EventData.CgmWatchState.OFF && isBatteryRestricted
         )
     }
 
@@ -418,7 +426,14 @@ class WatchDirect(
     /** One reading from the watch's own link: to the faces, and a low alarm when the phone is away. */
     private suspend fun showReading(reading: WatchSensorReading) {
         if (!WatchDirectReadings.isUsable(reading)) return
-        if (forPhone.add(reading, System.currentTimeMillis())) scheduleSendToPhone()
+        // While the watch has the pump its engine loops on the readings, and the phone gets them with the records
+        WatchEngineHook.onGlucose(
+            GV(
+                timestamp = reading.timestampMs, value = reading.mgdl, raw = null, noise = null,
+                trendArrow = WatchDirectReadings.trendArrow(reading.slopeMgdlPerMin), sourceSensor = SourceSensor.DEXCOM_G7
+            )
+        )
+        if (forPhone.add(reading, System.currentTimeMillis()) && !WatchEngineHook.isEngineRunning()) scheduleSendToPhone()
         val data = repository.current()
         val template = data.bgData.takeIf { !it.fromSensor && it.timeStamp > 0 } ?: data.bgData.takeIf { it.timeStamp > 0 }
         val bg = WatchDirectReadings.toSingleBg(reading, template, data.graphData.entries)

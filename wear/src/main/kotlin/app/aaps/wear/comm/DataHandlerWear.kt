@@ -28,6 +28,7 @@ import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.wear.R
+import app.aaps.wear.alarm.PhoneAlarmWatch
 import app.aaps.wear.complications.BgGraphComplication
 import app.aaps.wear.complications.BrCobIobComplication
 import app.aaps.wear.complications.BrCobIobComplicationExt1
@@ -58,7 +59,7 @@ import app.aaps.wear.complications.UploaderBatteryComplication
 import app.aaps.wear.complications.circle.GlucoseCircleAmbientComplication
 import app.aaps.wear.complications.circle.GlucoseCircleComplication
 import app.aaps.wear.data.ComplicationDataRepository
-import app.aaps.wear.alarm.PhoneAlarmWatch
+import app.aaps.wear.di.WearScope
 import app.aaps.wear.eatreminder.EatReminderWatch
 import app.aaps.wear.interaction.WatchfaceConfigurationActivity
 import app.aaps.wear.interaction.actions.AcceptActivity
@@ -75,7 +76,6 @@ import app.aaps.wear.tile.UserActionTileService
 import app.aaps.wear.watchfaces.PushedFace
 import app.aaps.wear.watchfaces.WatchFacePushHelper
 import com.google.android.gms.wearable.WearableListenerService
-import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
@@ -85,7 +85,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-@SingleIn(AppScope::class)
+@SingleIn(WearScope::class)
 @Inject
 class DataHandlerWear(
     private val context: Context,

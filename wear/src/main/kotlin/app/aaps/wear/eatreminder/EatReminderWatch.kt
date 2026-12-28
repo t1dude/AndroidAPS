@@ -21,7 +21,7 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.wear.R
 import app.aaps.wear.alarm.setWakeup
-import dev.zacsweers.metro.AppScope
+import app.aaps.wear.di.WearScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import java.util.Date
@@ -43,7 +43,7 @@ import kotlin.math.max
  * While the watch is in Do Not Disturb and the phone's "Override Do Not Disturb mode" is off, the ring
  * only vibrates, as the phone's alarm does then, see [DoNotDisturbRule].
  */
-@SingleIn(AppScope::class)
+@SingleIn(WearScope::class)
 @Inject
 class EatReminderWatch(
     private val context: Context,

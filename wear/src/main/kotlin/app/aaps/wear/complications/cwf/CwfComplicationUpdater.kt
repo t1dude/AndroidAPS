@@ -18,10 +18,12 @@ import app.aaps.wear.complications.cwf.CwfComplicationUpdater.Companion.COALESCE
 import app.aaps.wear.complications.cwf.CwfComplicationUpdater.Companion.DEMAND_TIMEOUT_MS
 import app.aaps.wear.complications.cwf.CwfComplicationUpdater.Companion.FACE_DEDUPE_MS
 import app.aaps.wear.data.ComplicationDataRepository
+import app.aaps.wear.di.WearScope
 import app.aaps.wear.events.EventWearPreferenceChange
-import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +34,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Asks the system to refresh the Custom watch face image complications when the picture has actually
@@ -60,7 +60,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Lives for the life of the process rather than of a service: a data source is bound only for as
  * long as it takes to answer one request, so nothing inside one can drive a schedule.
  */
-@SingleIn(AppScope::class)
+@SingleIn(WearScope::class)
 @Inject
 class CwfComplicationUpdater(
     private val context: Context,

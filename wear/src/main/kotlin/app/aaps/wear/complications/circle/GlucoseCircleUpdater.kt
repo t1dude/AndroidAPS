@@ -14,8 +14,8 @@ import app.aaps.wear.complications.OverviewIobComplication
 import app.aaps.wear.complications.cwf.CwfComplicationUpdater
 import app.aaps.wear.complications.cwf.CwfFaceComplication
 import app.aaps.wear.data.ComplicationDataRepository
+import app.aaps.wear.di.WearScope
 import app.aaps.wear.interaction.utils.Constants
-import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
  * would show the old arrow, SMB mark, IOB and COB until the system asks by itself. It does nothing on a watch
  * where no face ever asked.
  */
-@SingleIn(AppScope::class)
+@SingleIn(WearScope::class)
 @Inject
 class GlucoseCircleUpdater(
     private val context: Context,

@@ -13,18 +13,18 @@ import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.shared.impl.weardata.ResFileMap
 import app.aaps.wear.R
+import app.aaps.wear.di.WearScope
 import app.aaps.wear.watchdirect.WatchDirectReadings
-import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.protobuf.ProtoBuf
-import java.io.InputStream
-import java.io.OutputStream
 
 /**
  * Repository for complication data using DataStore with Protocol Buffers
@@ -37,7 +37,7 @@ import java.io.OutputStream
  * - Reactive updates via Flow
  *
  */
-@SingleIn(AppScope::class)
+@SingleIn(WearScope::class)
 @Inject
 class ComplicationDataRepository(
     private val context: Context,

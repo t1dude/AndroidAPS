@@ -19,6 +19,12 @@ interface PumpHandover {
     fun releaseRefusal(): LoanRefusal?
 
     /**
+     * What the other device would miss to reach the pump, null when nothing. Only the start on the watch asks this: the
+     * way back to the phone must never stop on it.
+     */
+    fun lendRefusal(): LoanRefusal? = null
+
+    /**
      * Stops this device talking to the pump and returns the pump session in the driver's own text form, for
      * the other device. Null when it failed: then this device still has the pump.
      */

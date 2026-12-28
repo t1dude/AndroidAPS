@@ -77,50 +77,58 @@ class SecureO5RegistrationStorage(
     }
 
     /**
-     * AAPS on watch: the imported registration entries as plain text, for the other device. They are encrypted with
-     * this device's Android Keystore key, which never leaves the device, so they are decrypted here; the text goes over
-     * the encrypted Wear data layer only. Null when there are none.
+     * AAPS on watch: the certificate of [controllerId] as plain text, for the other device. The stored copy is encrypted
+     * with a key that never leaves this device. The text goes over the encrypted Wear data layer only. Null when this
+     * device does not have it.
      */
-    fun exportForHandover(): String? {
-        val encrypted = preferences.getIfExists(O5StringNonPreferenceKey.RegistrationData)
-        if (encrypted.isNullOrEmpty()) return null
-        return try {
-            cipher.decrypt(encrypted).decodeToString()
+    fun exportForHandover(controllerId: Long): String? {
+        val data = O5RegistrationData.get(controllerId) ?: return null
+        val source = O5RegistrationData.source(controllerId) ?: O5RegistrationData.O5RegistrationSource.IMPORTED
+        return json.encodeToString(ListSerializer(PersistedEntry.serializer()), listOf(entryOf(data, source)))
+    }
+
+    /**
+     * AAPS on watch: takes the certificate the other device sent, encrypted again with this device's own key. One that
+     * is here already stays as it is, and all others stay too. False when it could not be read or saved.
+     */
+    fun importFromHandover(text: String): Boolean {
+        val entries = try {
+            parseEntries(text)
         } catch (ex: Exception) {
-            logger.error(LTag.PUMPCOMM, "AAPS on watch: the O5 registration can not be decrypted for the other device", ex)
-            null
+            logger.error(LTag.PUMPCOMM, "AAPS on watch: the O5 certificate of the other device can not be read", ex)
+            return false
         }
+        val missing = entries.filter { O5RegistrationData.get(it.controllerId) != it.toData() }
+        val saved = missing.all { persistEntry(it.toData(), it.source()) }
+        if (saved) install(missing)
+        logger.debug(LTag.PUMPCOMM, "AAPS on watch: ${missing.size} of ${entries.size} O5 certificates were missing here, saved: $saved")
+        return saved
     }
 
-    /** AAPS on watch: the other device's entries, encrypted again with this device's own key, saved and installed. */
-    fun importFromHandover(json: String): Boolean = try {
-        val entries = parseEntries(json)
-        saveEntries(entries)
-        install(entries)
-        logger.debug(LTag.PUMPCOMM, "AAPS on watch: ${entries.size} O5 registration entries taken from the other device")
-        true
-    } catch (ex: Exception) {
-        logger.error(LTag.PUMPCOMM, "AAPS on watch: the O5 registration of the other device can not be taken", ex)
-        false
+    private fun entryOf(data: O5RegistrationData, source: O5RegistrationData.O5RegistrationSource) = PersistedEntry(
+        controllerId = data.controllerId,
+        privateKeyHex = data.privateKeyHex,
+        publicKeyHex = data.publicKeyHex,
+        intermediateCABase64 = data.intermediateCABase64,
+        tlsCertificateBase64 = data.tlsCertificateBase64,
+        sourceName = source.name
+    )
+
+    private fun PersistedEntry.toData() = O5RegistrationData(
+        controllerId = controllerId,
+        privateKeyHex = privateKeyHex,
+        publicKeyHex = publicKeyHex,
+        intermediateCABase64 = intermediateCABase64,
+        tlsCertificateBase64 = tlsCertificateBase64
+    )
+
+    private fun PersistedEntry.source(): O5RegistrationData.O5RegistrationSource = try {
+        O5RegistrationData.O5RegistrationSource.valueOf(sourceName)
+    } catch (_: IllegalArgumentException) {
+        O5RegistrationData.O5RegistrationSource.IMPORTED
     }
 
-    private fun install(entries: List<PersistedEntry>) {
-        for (entry in entries) {
-            val data = O5RegistrationData(
-                controllerId = entry.controllerId,
-                privateKeyHex = entry.privateKeyHex,
-                publicKeyHex = entry.publicKeyHex,
-                intermediateCABase64 = entry.intermediateCABase64,
-                tlsCertificateBase64 = entry.tlsCertificateBase64
-            )
-            val source = try {
-                O5RegistrationData.O5RegistrationSource.valueOf(entry.sourceName)
-            } catch (_: IllegalArgumentException) {
-                O5RegistrationData.O5RegistrationSource.IMPORTED
-            }
-            O5RegistrationData.install(data, source)
-        }
-    }
+    private fun install(entries: List<PersistedEntry>) = entries.forEach { O5RegistrationData.install(it.toData(), it.source()) }
 
     /**
      * Persists [data] (with the given [source]) so it survives app restarts, alongside any
@@ -133,14 +141,7 @@ class SecureO5RegistrationStorage(
     fun persistEntry(data: O5RegistrationData, source: O5RegistrationData.O5RegistrationSource): Boolean =
         try {
             val current = loadPersistedEntriesOnly().filterNot { it.controllerId == data.controllerId }
-            val updated = current + PersistedEntry(
-                controllerId = data.controllerId,
-                privateKeyHex = data.privateKeyHex,
-                publicKeyHex = data.publicKeyHex,
-                intermediateCABase64 = data.intermediateCABase64,
-                tlsCertificateBase64 = data.tlsCertificateBase64,
-                sourceName = source.name
-            )
+            val updated = current + entryOf(data, source)
             saveEntries(updated)
             logger.debug(LTag.PUMPCOMM, "Persisted O5 registration entry for controller ${formatControllerId(data.controllerId)}")
             true

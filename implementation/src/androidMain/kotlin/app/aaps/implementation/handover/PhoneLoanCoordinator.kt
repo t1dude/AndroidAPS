@@ -157,7 +157,7 @@ class PhoneLoanCoordinator(
     override suspend fun startRefusal(): LoanRefusal? {
         val pump = activePlugin.handoverPump ?: return LoanRefusal.PUMP_NOT_SUPPORTED
         if (ownership.current !is PhoneLoanState.Home) return LoanRefusal.BUSY
-        pump.releaseRefusal()?.let { return it }
+        (pump.releaseRefusal() ?: pump.lendRefusal())?.let { return it }
         if (commandQueue.size() > 0 || commandQueue.performing() != null || commandQueue.bolusInQueue()) return LoanRefusal.PUMP_BUSY
         if (profileFunction.getProfile() == null) return LoanRefusal.NO_PROFILE
         if (!persistenceLayer.getRunningModeActiveAt(dateUtil.now()).mode.isClosedLoopOrLgs()) return LoanRefusal.LOOP_NOT_CLOSED
@@ -310,7 +310,7 @@ class PhoneLoanCoordinator(
         // The cancel and anything else must be done: the session must not move on after it is sent
         withTimeoutOrNull(QUEUE_EMPTY_WAIT_MS) { while (commandQueue.size() > 0 || commandQueue.performing() != null) delay(POLL_MS) }
             ?: return PhoneLoanEvent.ReleaseFailed(epoch, LoanRefusal.PUMP_BUSY)
-        pump.releaseRefusal()?.let { return PhoneLoanEvent.ReleaseFailed(epoch, it) }
+        (pump.releaseRefusal() ?: pump.lendRefusal())?.let { return PhoneLoanEvent.ReleaseFailed(epoch, it) }
         if (!stillLending(epoch, requestId)) return null
         val delivered = pump.deliveredInsulin()
         val session = pump.release() ?: return PhoneLoanEvent.ReleaseFailed(epoch, LoanRefusal.RELEASE_FAILED)

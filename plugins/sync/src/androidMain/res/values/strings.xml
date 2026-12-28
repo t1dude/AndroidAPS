@@ -370,6 +370,7 @@
     <string name="loan_refusal_busy">AAPS on watch is busy with another step.</string>
     <string name="loan_refusal_pump_not_supported">This pump can not go to the watch.</string>
     <string name="loan_refusal_pump_not_running">The pump is not running.</string>
+    <string name="loan_refusal_pump_certificate_missing">The certificate of this Omnipod 5 pod is not on the phone. Import it in the Omnipod 5 certificate store first.</string>
     <string name="loan_refusal_pump_busy">The pump is busy, or a bolus runs.</string>
     <string name="loan_refusal_delivery_uncertain">AAPS can not tell if the last command reached the pump.</string>
     <string name="loan_refusal_loop_not_closed">The loop must run as closed loop or LGS.</string>

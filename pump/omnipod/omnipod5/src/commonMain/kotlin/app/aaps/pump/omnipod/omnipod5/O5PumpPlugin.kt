@@ -242,6 +242,8 @@ class O5PumpPlugin(
 
     override fun releaseRefusal(): LoanRefusal? = handover.releaseRefusal(bolusDeliveryInProgress)
 
+    override fun lendRefusal(): LoanRefusal? = handover.lendRefusal()
+
     override suspend fun release(): String? = handover.release()
 
     override suspend fun take(session: String?): Boolean = handover.take(session)

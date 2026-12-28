@@ -6,6 +6,7 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.pump.BolusProgressData
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.PodConstants
 import app.aaps.pump.omnipod.omnipod5.bledriver.comm.O5BleManager
+import app.aaps.pump.omnipod.omnipod5.bledriver.comm.pair.O5RegistrationData
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.security.SecureO5RegistrationStorage
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.O5PodStateManager
 import dev.zacsweers.metro.AppScope
@@ -33,7 +34,7 @@ class O5Handover(
 
     /** The session as it travels: the pod state and the registration, both as text. */
     @Serializable
-    private data class Session(val podState: String, val registration: String? = null)
+    private data class Session(val podState: String, val registration: String? = null, val controllerId: Long? = null)
 
     fun releaseRefusal(bolusDeliveryInProgress: Boolean): LoanRefusal? = when {
         !podStateManager.isActivationCompleted || podStateManager.isPodKaput || podStateManager.isSuspended -> LoanRefusal.PUMP_NOT_RUNNING
@@ -43,13 +44,18 @@ class O5Handover(
         else                                                                                                 -> null
     }
 
+    /** Without the certificate the pod was paired with, the other device can not open a connection to the pod. */
+    fun lendRefusal(): LoanRefusal? =
+        if (podStateManager.controllerId?.let { O5RegistrationData.contains(it) } == true) null else LoanRefusal.PUMP_CERTIFICATE_MISSING
+
     fun release(): String? {
         if (!podStateManager.isActivationCompleted) return null
-        val registration = registrationStorage.exportForHandover()
+        val controllerId = podStateManager.controllerId
+        val registration = controllerId?.let { registrationStorage.exportForHandover(it) }
         podStateManager.isLentAway = true
         bleManager.closeLink()
         aapsLogger.info(LTag.PUMP, "AAPS on watch: O5 pod released, EAP SQN ${podStateManager.eapAkaSequenceNumber}, registration ${registration != null}")
-        return Json.encodeToString(Session.serializer(), Session(podStateManager.exportForHandover(), registration))
+        return Json.encodeToString(Session.serializer(), Session(podStateManager.exportForHandover(), registration, controllerId))
     }
 
     fun take(session: String?): Boolean {
@@ -62,6 +68,10 @@ class O5Handover(
             }
             // The registration first: the pod state alone can not open a session
             parsed.registration?.let { if (!registrationStorage.importFromHandover(it)) return false }
+            if (parsed.controllerId == null || !O5RegistrationData.contains(parsed.controllerId)) {
+                aapsLogger.error(LTag.PUMP, "AAPS on watch: the O5 pod is not taken, its certificate is not on this device")
+                return false
+            }
             if (!podStateManager.importFromHandover(parsed.podState)) return false
             aapsLogger.info(LTag.PUMP, "AAPS on watch: O5 pod taken from the other device, EAP SQN ${podStateManager.eapAkaSequenceNumber}")
         } else {

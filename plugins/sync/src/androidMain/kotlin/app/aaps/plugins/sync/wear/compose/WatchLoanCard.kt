@@ -168,6 +168,7 @@ private fun refusalText(refusal: LoanRefusal): TextRef = when (refusal) {
     LoanRefusal.BUSY                     -> SyncStrings.loan_refusal_busy
     LoanRefusal.PUMP_NOT_SUPPORTED       -> SyncStrings.loan_refusal_pump_not_supported
     LoanRefusal.PUMP_NOT_RUNNING         -> SyncStrings.loan_refusal_pump_not_running
+    LoanRefusal.PUMP_CERTIFICATE_MISSING -> SyncStrings.loan_refusal_pump_certificate_missing
     LoanRefusal.PUMP_BUSY                -> SyncStrings.loan_refusal_pump_busy
     LoanRefusal.DELIVERY_UNCERTAIN       -> SyncStrings.loan_refusal_delivery_uncertain
     LoanRefusal.LOOP_NOT_CLOSED          -> SyncStrings.loan_refusal_loop_not_closed

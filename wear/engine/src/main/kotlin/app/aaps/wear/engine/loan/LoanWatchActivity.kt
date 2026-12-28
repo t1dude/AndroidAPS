@@ -136,6 +136,7 @@ fun refusalText(refusal: LoanRefusal): Int = when (refusal) {
     LoanRefusal.BUSY                     -> R.string.loan_refusal_busy
     LoanRefusal.PUMP_NOT_SUPPORTED       -> R.string.loan_refusal_pump_not_supported
     LoanRefusal.PUMP_NOT_RUNNING         -> R.string.loan_refusal_pump_not_running
+    LoanRefusal.PUMP_CERTIFICATE_MISSING -> R.string.loan_refusal_pump_certificate_missing
     LoanRefusal.PUMP_BUSY                -> R.string.loan_refusal_pump_busy
     LoanRefusal.DELIVERY_UNCERTAIN       -> R.string.loan_refusal_delivery_uncertain
     LoanRefusal.LOOP_NOT_CLOSED          -> R.string.loan_refusal_loop_not_closed

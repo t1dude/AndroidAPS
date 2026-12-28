@@ -100,6 +100,9 @@ enum class LoanRefusal {
     /** The pump is not running: in setup, faulted, suspended or not set up. */
     PUMP_NOT_RUNNING,
 
+    /** The phone does not have the certificate that its Omnipod 5 pod was paired with. */
+    PUMP_CERTIFICATE_MISSING,
+
     /** A bolus runs, or pump commands wait in the queue. */
     PUMP_BUSY,
 

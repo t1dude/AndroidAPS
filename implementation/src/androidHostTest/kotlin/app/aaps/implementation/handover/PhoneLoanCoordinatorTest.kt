@@ -199,6 +199,17 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
     }
 
     @Test
+    fun `a pump the watch could not reach stays on the phone`() = runBlocking<Unit> {
+        whenever(handover.lendRefusal()).thenReturn(LoanRefusal.PUMP_CERTIFICATE_MISSING)
+
+        ask({ request() }) { sent.any { it is EventData.LoanRefused } }
+
+        assertThat(sent.filterIsInstance<EventData.LoanRefused>().first().reason).isEqualTo(LoanRefusal.PUMP_CERTIFICATE_MISSING)
+        assertThat(ownership.mayCommandPump).isTrue()
+        verifyBlocking(handover, never()) { release() }
+    }
+
+    @Test
     fun `without a saved state the pump is not released`() = runBlocking<Unit> {
         store.writable = false
 

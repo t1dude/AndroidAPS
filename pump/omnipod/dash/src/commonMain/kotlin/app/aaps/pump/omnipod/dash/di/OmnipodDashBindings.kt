@@ -8,6 +8,7 @@ import app.aaps.core.interfaces.pump.ble.BleCentral
 import app.aaps.core.interfaces.pump.ble.EmulatedBleCentral
 import app.aaps.core.interfaces.pump.emulator.PumpEmulators
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.omnipod.common.bledriver.comm.DashBleManager
 import app.aaps.pump.omnipod.common.bledriver.comm.DashBleOperations
@@ -17,6 +18,7 @@ import app.aaps.pump.omnipod.common.bledriver.comm.interfaces.device.BleDeviceMa
 import app.aaps.pump.omnipod.common.bledriver.comm.interfaces.session.BleConnectionFactory
 import app.aaps.pump.omnipod.common.bledriver.pod.state.OmnipodDashPodStateManager
 import app.aaps.pump.omnipod.common.bledriver.pod.state.OmnipodDashPodStateManagerImpl
+import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import app.aaps.pump.omnipod.emulator.PodEmulator
 import app.aaps.pump.omnipod.emulator.PodEmulatorPeripheral
 import dev.zacsweers.metro.AppScope
@@ -99,6 +101,8 @@ object OmnipodDashBindings {
         podState: OmnipodDashPodStateManager,
         config: Config,
         bleConnectionFactory: BleConnectionFactory,
-        bleDeviceManager: BleDeviceManager
-    ): DashBleOperations = DashBleManager(aapsLogger, podState, config, bleConnectionFactory, bleDeviceManager)
+        bleDeviceManager: BleDeviceManager,
+        dateUtil: DateUtil,
+        loanGuard: DashLoanGuard
+    ): DashBleOperations = DashBleManager(aapsLogger, podState, config, bleConnectionFactory, bleDeviceManager, dateUtil, loanGuard)
 }

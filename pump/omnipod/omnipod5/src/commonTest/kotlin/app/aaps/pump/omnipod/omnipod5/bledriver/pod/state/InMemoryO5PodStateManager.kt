@@ -310,4 +310,10 @@ class InMemoryO5PodStateManager : O5PodStateManager {
         lastBasalCorrectionTime = null
         cumulativeBolusPulsesDelivered = null
     }
+
+    override var isLentAway: Boolean = false
+
+    override fun exportForHandover(): String = ""
+
+    override fun importFromHandover(text: String): Boolean = true
 }

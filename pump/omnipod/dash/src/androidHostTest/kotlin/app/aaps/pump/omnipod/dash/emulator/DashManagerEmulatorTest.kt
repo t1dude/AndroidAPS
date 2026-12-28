@@ -2,6 +2,7 @@ package app.aaps.pump.omnipod.dash.emulator
 
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.pump.ble.EmulatedBleCentral
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.omnipod.common.bledriver.comm.DashBleManager
 import app.aaps.pump.omnipod.common.bledriver.comm.central.CentralBleDeviceManager
@@ -16,6 +17,7 @@ import app.aaps.pump.omnipod.common.bledriver.pod.response.ResponseType
 import app.aaps.pump.omnipod.common.bledriver.pod.state.OmnipodDashPodStateManagerImpl
 import app.aaps.pump.omnipod.common.keys.DashStringNonPreferenceKey
 import app.aaps.pump.omnipod.dash.driver.OmnipodDashManagerImpl
+import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import app.aaps.pump.omnipod.emulator.EmulatedPodState
 import app.aaps.pump.omnipod.emulator.PodEmulator
 import app.aaps.pump.omnipod.emulator.PodEmulatorPeripheral
@@ -94,7 +96,7 @@ class DashManagerEmulatorTest : TestBase() {
             aapsLogger, podState, config,
             DashCentralConnectionFactory(central, aapsLogger, config, podState),
             // The real scan listens for 5 s.
-            CentralBleDeviceManager(central, aapsLogger, scanDuration = 200.milliseconds)
+            CentralBleDeviceManager(central, aapsLogger, scanDuration = 200.milliseconds), mock<DateUtil>(), DashLoanGuard()
         )
         manager = OmnipodDashManagerImpl(aapsLogger, podState, bleManager)
         manager.wait = { waitByTestClock(it) }

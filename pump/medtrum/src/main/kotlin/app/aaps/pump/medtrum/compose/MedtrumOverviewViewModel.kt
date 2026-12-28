@@ -33,6 +33,7 @@ import app.aaps.core.ui.compose.pump.PumpOverviewStateBuilder
 import app.aaps.core.ui.compose.pump.PumpOverviewUiState
 import app.aaps.core.ui.compose.pump.StatusBanner
 import app.aaps.core.ui.compose.pump.tickerFlow
+import app.aaps.pump.medtrum.handover.MedtrumHandover
 import app.aaps.pump.medtrum.MedtrumPlugin
 import app.aaps.pump.medtrum.MedtrumPump
 import app.aaps.pump.medtrum.R
@@ -85,7 +86,8 @@ class MedtrumOverviewViewModel(
     private val ch: ConcentrationHelper,
     private val preferences: Preferences,
     private val uel: UserEntryLogger,
-    private val context: Context
+    private val context: Context,
+    private val handover: MedtrumHandover
 ) : ViewModel() {
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -107,7 +109,8 @@ class MedtrumOverviewViewModel(
         medtrumPump.lastBolusAmountFlow,
         medtrumPump.lastConnectionFlow,
         communicationStatus.refreshTrigger,
-        tickerFlow(60_000L)
+        tickerFlow(60_000L),
+        handover.released
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val connectionState = values[0] as ConnectionState
@@ -208,7 +211,10 @@ class MedtrumOverviewViewModel(
         lastConnectionTime: Long
     ): PumpOverviewUiState {
         // Status banner: communication status from shared helper, or pump-specific warning
-        val statusBanner = buildStatusBanner(pumpState) ?: communicationStatus.statusBanner()
+        // AAPS on watch: the watch has this patch now, and this device does not talk to it
+        val statusBanner =
+            if (handover.released.value) StatusBanner(text = rh.gs(R.string.patch_on_watch), level = StatusLevel.WARNING)
+            else buildStatusBanner(pumpState) ?: communicationStatus.statusBanner()
         val queueStatus = communicationStatus.queueStatus()
 
         // Connection state for action button enablement

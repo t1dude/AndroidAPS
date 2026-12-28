@@ -10,6 +10,7 @@ import app.aaps.core.interfaces.pump.emulator.EmulatedAlarm
 import app.aaps.core.interfaces.pump.emulator.EmulatedCommand
 import app.aaps.core.interfaces.pump.emulator.PumpEmulators
 import app.aaps.core.interfaces.queue.CommandQueue
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.compose.pump.BleReadyCheck
 import app.aaps.pump.omnipod.common.OmnipodCommonStrings
@@ -34,6 +35,8 @@ import app.aaps.pump.omnipod.omnipod5.bledriver.comm.central.O5CentralRadio
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.security.SecureO5RegistrationStorage
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.InMemoryO5PodStateManager
 import app.aaps.pump.omnipod.omnipod5.di.O5EmulatedPod
+import app.aaps.pump.omnipod.omnipod5.handover.O5Handover
+import app.aaps.pump.omnipod.omnipod5.handover.O5LoanGuard
 import app.aaps.pump.omnipod.omnipod5.history.O5History
 import app.aaps.pump.omnipod.omnipod5.history.database.O5HistoryDatabase
 import app.aaps.shared.tests.RecordingAlerts
@@ -122,11 +125,11 @@ class O5PluginEmulatorTest : TestBaseWithProfile() {
         podState = InMemoryO5PodStateManager()
         // The real scan listens for 5 s.
         val radio = O5CentralRadio(central, aapsLogger, config, podState, scanDuration = 200.milliseconds)
-        val bleManager = O5BleManagerImpl(aapsLogger, podState, config, radio, mock<SecureO5RegistrationStorage>())
+        val bleManager = O5BleManagerImpl(aapsLogger, podState, config, radio, mock<SecureO5RegistrationStorage>(), mock<DateUtil>(), O5LoanGuard())
         plugin = O5PumpPlugin(
             aapsLogger, rh, preferences, queue, bleManager, podState, history, sync,
             notificationManager, pumpEnactResultProvider, progress, protection, readyCheck, central, config, historyDatabase,
-            OmnipodAlerts(RecordingAlerts(), preferences, dateUtil, aapsLogger), clock
+            OmnipodAlerts(RecordingAlerts(), preferences, dateUtil, aapsLogger), clock, mock<O5Handover>()
         )
     }
 

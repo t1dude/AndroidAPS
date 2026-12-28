@@ -1,5 +1,6 @@
 package app.aaps.pump.omnipod.dash
 
+import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.alerts.AlertLifetime
 import app.aaps.core.interfaces.alerts.AlertSeverity
@@ -38,6 +39,7 @@ import app.aaps.pump.omnipod.common.bledriver.pod.state.OmnipodDashPodStateManag
 import app.aaps.pump.omnipod.common.keys.DashStringNonPreferenceKey
 import app.aaps.pump.omnipod.common.queue.command.CommandDeactivatePod
 import app.aaps.pump.omnipod.dash.driver.OmnipodDashManagerImpl
+import app.aaps.pump.omnipod.dash.handover.DashHandover
 import app.aaps.pump.omnipod.dash.history.DashHistory
 import app.aaps.pump.omnipod.dash.ui.compose.DashPodFaultTexts
 import app.aaps.shared.tests.AAPSLoggerTest
@@ -129,7 +131,7 @@ class OmnipodDashAlarmTest {
         whenever(connectionFactory.createConnection(any())).thenReturn(connection)
         val deviceManager: BleDeviceManager = mock()
         whenever(deviceManager.isBluetoothAvailable()).thenReturn(true)
-        val bleManager = DashBleManager(logger, podState, mock(), connectionFactory, deviceManager)
+        val bleManager = DashBleManager(logger, podState, mock(), connectionFactory, deviceManager, mock<DateUtil>(), DashLoanGuard())
         podEventFlow { bleManager.connect(ConnectionWaitCondition(timeoutMs = BleConnection.DEFAULT_CONNECT_TIMEOUT_MS), it) }.collect()
         // On the thread of the test.
         val manager = OmnipodDashManagerImpl(logger, podState, bleManager).apply { dispatcher = Dispatchers.Unconfined }
@@ -167,7 +169,8 @@ class OmnipodDashAlarmTest {
             historyRecordDao = mock(),
             protectionCheck = mock(),
             bleReadyCheck = mock(),
-            central = mock()
+            central = mock(),
+            handover = mock<DashHandover>()
         )
 
         plugin.getPumpStatus("Refresh")

@@ -1,5 +1,6 @@
 package app.aaps.pump.omnipod.dash.emulator
 
+import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.pump.ble.EmulatedBleCentral
 import app.aaps.core.interfaces.pump.emulator.EmulatedCommand

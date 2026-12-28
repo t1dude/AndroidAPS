@@ -26,6 +26,7 @@ import app.aaps.pump.omnipod.common.history.data.InitialResult
 import app.aaps.pump.omnipod.common.queue.command.CommandDisableSuspendAlerts
 import app.aaps.pump.omnipod.common.util.PodTimeZone
 import app.aaps.pump.omnipod.dash.driver.OmnipodDashManager
+import app.aaps.pump.omnipod.dash.handover.DashHandover
 import app.aaps.pump.omnipod.dash.history.DashHistory
 import app.aaps.pump.omnipod.dash.history.database.HistoryRecordDao
 import kotlinx.coroutines.runBlocking
@@ -91,7 +92,8 @@ class OmnipodDashCommandConfirmationTest {
             historyRecordDao = mock<HistoryRecordDao>(),
             protectionCheck = mock<ProtectionCheck>(),
             bleReadyCheck = mock<BleReadyCheck>(),
-            central = mock<BleCentral>()
+            central = mock<BleCentral>(),
+            handover = mock<DashHandover>()
         )
     }
 

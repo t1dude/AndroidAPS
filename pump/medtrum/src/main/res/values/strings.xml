@@ -149,4 +149,7 @@
     <string name="bolus_error_reason_unable_to_send_command">Unable to send bolus command</string>
     <string name="bolus_error_reason_communication_lost">Timeout getting bolus status</string>
     <string name="bolus_error_reason_pump_error">Pump error</string>
+
+    <!-- Handover test (phase 0): move a running patch session to another phone and back -->
+    <string name="patch_on_watch">The watch has this patch now (AAPS on watch). This phone does not talk to it.</string>
 </resources>

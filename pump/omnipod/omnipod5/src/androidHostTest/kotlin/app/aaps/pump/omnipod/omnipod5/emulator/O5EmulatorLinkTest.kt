@@ -2,6 +2,7 @@ package app.aaps.pump.omnipod.omnipod5.emulator
 
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.pump.emulator.PumpEmulators
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.pump.omnipod.common.bledriver.comm.PodEventSink
 import app.aaps.pump.omnipod.common.bledriver.comm.session.Connected
 import app.aaps.pump.omnipod.common.bledriver.comm.session.ConnectionWaitCondition
@@ -31,6 +32,7 @@ import app.aaps.pump.omnipod.omnipod5.bledriver.pod.security.SecureO5Registratio
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.InMemoryO5PodStateManager
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.O5PodStateManager
 import app.aaps.pump.omnipod.omnipod5.di.O5EmulatedPod
+import app.aaps.pump.omnipod.omnipod5.handover.O5LoanGuard
 import app.aaps.shared.tests.AAPSLoggerTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -63,7 +65,7 @@ class O5EmulatorLinkTest {
         val central = O5EmulatedPod.central(aapsLogger, config, PumpEmulators())
         pod = central.devices.single() as PodEmulatorPeripheral
         val radio = O5CentralRadio(central, aapsLogger, config, podState, scanDuration = SCAN_DURATION)
-        manager = O5BleManagerImpl(aapsLogger, podState, config, radio, mock<SecureO5RegistrationStorage>())
+        manager = O5BleManagerImpl(aapsLogger, podState, config, radio, mock<SecureO5RegistrationStorage>(), mock<DateUtil>(), O5LoanGuard())
     }
 
     @Test

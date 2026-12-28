@@ -15,6 +15,8 @@ import app.aaps.core.interfaces.concurrent.aapsIoDispatcher
 import app.aaps.core.interfaces.concurrent.withLock
 import app.aaps.core.interfaces.constraints.Constraint
 import app.aaps.core.interfaces.constraints.PluginConstraints
+import app.aaps.core.interfaces.handover.LoanRefusal
+import app.aaps.core.interfaces.handover.PumpHandover
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationId
@@ -101,6 +103,7 @@ import app.aaps.pump.omnipod.common.history.data.InitialResult
 import app.aaps.pump.omnipod.common.history.data.ResolvedResult
 import app.aaps.pump.omnipod.common.history.data.TempBasalRecord
 import app.aaps.pump.omnipod.common.ui.activationErrorText
+import app.aaps.pump.omnipod.dash.handover.DashHandover
 import app.aaps.pump.omnipod.dash.history.database.HistoryRecordDao
 import app.aaps.pump.omnipod.dash.ui.compose.DashPodFaultTexts
 import app.aaps.pump.omnipod.dash.ui.compose.OmnipodDashComposeContent
@@ -156,7 +159,8 @@ class OmnipodDashPumpPlugin(
     private val historyRecordDao: HistoryRecordDao,
     private val protectionCheck: ProtectionCheck,
     private val bleReadyCheck: BleReadyCheck,
-    @OmnipodDashCentral private val central: BleCentral
+    @OmnipodDashCentral private val central: BleCentral,
+    private val handover: DashHandover
 ) : PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
@@ -176,11 +180,27 @@ class OmnipodDashPumpPlugin(
         DashStringNonPreferenceKey.entries,
     aapsLogger, rh, preferences, commandQueue, notificationManager
 ),
-    Pump, OmnipodDash, OwnDatabasePlugin, PluginConstraints, PatchPump {
+    Pump, OmnipodDash, OwnDatabasePlugin, PluginConstraints, PatchPump, PumpHandover {
 
     internal val pendingPatchChange = PendingPatchChange()
 
     override fun requestPatchChange() = pendingPatchChange.request()
+
+    // AAPS on watch: see DashHandover
+
+    override val handoverDriver: PumpHandover.Driver = PumpHandover.Driver.OMNIPOD_DASH
+
+    override fun releaseRefusal(): LoanRefusal? = handover.releaseRefusal(bolusDeliveryInProgress)
+
+    override suspend fun release(): String? = handover.release()
+
+    override suspend fun take(session: String?): Boolean = handover.take(session)
+
+    override val isReleased: Boolean get() = podStateManager.isLentAway
+
+    override fun deliveredInsulin(): Double? = handover.deliveredInsulin()
+
+    override val otherControllerAt: StateFlow<Long?> get() = handover.guard.otherControllerAt
 
     @Volatile var bolusCanceled = false
     @Volatile var bolusDeliveryInProgress = false

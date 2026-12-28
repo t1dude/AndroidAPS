@@ -4,11 +4,13 @@ import app.aaps.core.interfaces.protection.ProtectionCheck
 import app.aaps.core.interfaces.pump.BlePreCheck
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.pump.medtrum.comm.enums.ModelType
+import app.aaps.pump.medtrum.handover.MedtrumHandover
 import app.aaps.pump.medtrum.keys.MedtrumIntKey
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
 /** #5738: the maximum insulin settings are in U. The limits of the patch are in patch units. */
@@ -24,7 +26,7 @@ class MedtrumPluginMaxInsulinTest : MedtrumTestBase() {
     fun preparePlugin() {
         plugin = MedtrumPlugin(
             aapsLogger, rh, preferences, commandQueue, rxBus, context, dateUtil, medtrumPump, temporaryBasalStorage,
-            pumpEnactResultProvider, protectionCheck, blePreCheck, notificationManager, ch
+            pumpEnactResultProvider, protectionCheck, blePreCheck, notificationManager, ch, lazy { mock<MedtrumHandover>() }
         )
     }
 

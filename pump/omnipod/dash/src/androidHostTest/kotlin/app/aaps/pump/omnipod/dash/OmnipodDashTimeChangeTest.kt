@@ -21,6 +21,7 @@ import app.aaps.pump.omnipod.common.history.data.InitialResult
 import app.aaps.pump.omnipod.common.queue.command.CommandHandleTimeChange
 import app.aaps.pump.omnipod.common.util.PodTimeZone
 import app.aaps.pump.omnipod.dash.driver.OmnipodDashManager
+import app.aaps.pump.omnipod.dash.handover.DashHandover
 import app.aaps.pump.omnipod.dash.history.DashHistory
 import app.aaps.shared.tests.TestBaseWithProfile
 import app.aaps.shared.tests.generatedTextResolver
@@ -77,7 +78,7 @@ class OmnipodDashTimeChangeTest : TestBaseWithProfile() {
         doAnswer { texts.gs(it.getArgument<TextRef>(0)) }.whenever(rh).gs(any<TextRef>())
         plugin = OmnipodDashPumpPlugin(
             logger, rh, preferences, queue, manager, state, history, sync, rxBus,
-            mock(), notificationManager, pumpEnactResultProvider, mock(), mock(), mock(), mock(), mock()
+            mock(), notificationManager, pumpEnactResultProvider, mock(), mock(), mock(), mock(), mock(), mock<DashHandover>()
         )
         whenever(state.isPodRunning).thenReturn(true)
         // A mock would give 0 for this and for the next number, so every command would read the status first.
@@ -245,7 +246,7 @@ class OmnipodDashTimeChangeTest : TestBaseWithProfile() {
         zone = zone.copy(offset = zone.offset - 3600000)
         plugin = OmnipodDashPumpPlugin(
             aapsLogger, rh, preferences, queue, manager, state, history, sync, rxBus,
-            mock(), notificationManager, pumpEnactResultProvider, mock(), mock(), mock(), mock(), mock()
+            mock(), notificationManager, pumpEnactResultProvider, mock(), mock(), mock(), mock(), mock(), mock<DashHandover>()
         )
         plugin.checkTimeChange()
         verify(queue, times(2)).customCommand(any<CommandHandleTimeChange>())

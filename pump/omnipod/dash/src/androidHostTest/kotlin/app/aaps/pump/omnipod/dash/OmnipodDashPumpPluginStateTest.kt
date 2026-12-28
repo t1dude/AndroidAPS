@@ -28,6 +28,7 @@ import app.aaps.pump.omnipod.common.bledriver.pod.definition.DeliveryStatus
 import app.aaps.pump.omnipod.common.bledriver.pod.state.OmnipodDashPodStateManager
 import app.aaps.pump.omnipod.common.util.mapProfileToBasalProgram
 import app.aaps.pump.omnipod.dash.driver.OmnipodDashManager
+import app.aaps.pump.omnipod.dash.handover.DashHandover
 import app.aaps.pump.omnipod.dash.history.DashHistory
 import app.aaps.pump.omnipod.dash.history.database.HistoryRecordDao
 import com.google.common.truth.Truth.assertThat
@@ -88,7 +89,8 @@ class OmnipodDashPumpPluginStateTest {
             historyRecordDao = historyRecordDao,
             protectionCheck = mock<ProtectionCheck>(),
             bleReadyCheck = mock<BleReadyCheck>(),
-            central = mock<BleCentral>()
+            central = mock<BleCentral>(),
+            handover = mock<DashHandover>()
         )
     }
 

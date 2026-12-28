@@ -2,6 +2,7 @@ package app.aaps.pump.omnipod.dash.driver
 
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.pump.omnipod.common.bledriver.comm.DashBleManager
 import app.aaps.pump.omnipod.common.bledriver.comm.PodEventSink
 import app.aaps.pump.omnipod.common.bledriver.comm.interfaces.device.BleDeviceManager
@@ -13,9 +14,11 @@ import app.aaps.pump.omnipod.common.bledriver.event.PodEvent
 import app.aaps.pump.omnipod.common.bledriver.pod.command.base.Command
 import app.aaps.pump.omnipod.common.bledriver.pod.response.Response
 import app.aaps.pump.omnipod.common.bledriver.pod.state.OmnipodDashPodStateManager
+import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import io.reactivex.rxjava3.core.Observable
 import io.reactivex.rxjava3.core.ObservableEmitter
 import kotlin.reflect.KClass
+import org.mockito.kotlin.mock
 
 /**
  * [DashBleManager] with the Rx calls that the driver used before its manager moved to flows. Only for the tests of the
@@ -28,7 +31,9 @@ class RxDashBleManager(
     config: Config,
     bleConnectionFactory: BleConnectionFactory,
     bleDeviceManager: BleDeviceManager,
-) : DashBleManager(aapsLogger, podState, config, bleConnectionFactory, bleDeviceManager) {
+    dateUtil: DateUtil = mock(),
+    loanGuard: DashLoanGuard = DashLoanGuard()
+) : DashBleManager(aapsLogger, podState, config, bleConnectionFactory, bleDeviceManager, dateUtil, loanGuard) {
 
     fun sendCommand(cmd: Command, responseType: KClass<out Response>): Observable<PodEvent> =
         Observable.create { sendCommand(cmd, responseType, it.asPodEventSink()) }

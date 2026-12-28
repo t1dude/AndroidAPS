@@ -35,6 +35,7 @@ import app.aaps.pump.omnipod.common.queue.command.CommandResumeDelivery
 import app.aaps.pump.omnipod.common.queue.command.CommandSilenceAlerts
 import app.aaps.pump.omnipod.common.queue.command.CommandUpdateAlertConfiguration
 import app.aaps.pump.omnipod.dash.driver.OmnipodDashManager
+import app.aaps.pump.omnipod.dash.handover.DashHandover
 import app.aaps.pump.omnipod.dash.history.DashHistory
 import app.aaps.shared.tests.TestBaseWithProfile
 import app.aaps.shared.tests.generatedTextResolver
@@ -112,7 +113,7 @@ class OmnipodDashUnconfirmedCommandTest : TestBaseWithProfile() {
     fun setup() = runBlocking<Unit> {
         plugin = OmnipodDashPumpPlugin(
             mock<AAPSLogger>(), rh, preferences, queue, manager, state, history, sync, rxBus,
-            mock(), notificationManager, pumpEnactResultProvider, progress, mock(), mock(), mock(), mock()
+            mock(), notificationManager, pumpEnactResultProvider, progress, mock(), mock(), mock(), mock(), mock<DashHandover>()
         )
         // The real English text of every string no test stubs. The stubs below and in the tests answer first.
         val texts = generatedTextResolver("omnipodDash" to OmnipodDashStringsValues::textOf, "omnipodCommon" to OmnipodCommonStringsValues::textOf)

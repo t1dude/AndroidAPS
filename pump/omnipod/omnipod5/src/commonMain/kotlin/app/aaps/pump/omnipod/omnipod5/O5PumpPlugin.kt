@@ -14,6 +14,8 @@ import app.aaps.core.interfaces.concurrent.withLock
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.Constraint
 import app.aaps.core.interfaces.constraints.PluginConstraints
+import app.aaps.core.interfaces.handover.LoanRefusal
+import app.aaps.core.interfaces.handover.PumpHandover
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationId
@@ -120,6 +122,7 @@ import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.basalDrift
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.withPodAcceptance
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.util.buildO5ExpirationAlerts
 import app.aaps.pump.omnipod.omnipod5.di.OmnipodO5Central
+import app.aaps.pump.omnipod.omnipod5.handover.O5Handover
 import app.aaps.pump.omnipod.omnipod5.history.O5History
 import app.aaps.pump.omnipod.omnipod5.history.database.O5HistoryDatabase
 import app.aaps.pump.omnipod.omnipod5.keys.O5IntentKey
@@ -204,7 +207,8 @@ class O5PumpPlugin(
     private val config: Config,
     private val o5HistoryDatabase: O5HistoryDatabase,
     private val omnipodAlerts: OmnipodAlerts,
-    private val clock: O5Clock
+    private val clock: O5Clock,
+    private val handover: O5Handover
 ) : PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
@@ -226,11 +230,27 @@ class O5PumpPlugin(
     ownPreferences = OmnipodBooleanPreferenceKey.entries + OmnipodIntPreferenceKey.entries +
         O5IntentKey.ConfigEnabledEntries(config) + O5StringNonPreferenceKey.entries,
     aapsLogger, rh, preferences, commandQueue, notificationManager
-), Pump, OwnDatabasePlugin, PluginConstraints, PatchPump {
+), Pump, OwnDatabasePlugin, PluginConstraints, PatchPump, PumpHandover {
 
     internal val pendingPatchChange = PendingPatchChange()
 
     override fun requestPatchChange() = pendingPatchChange.request()
+
+    // AAPS on watch: see O5Handover
+
+    override val handoverDriver: PumpHandover.Driver = PumpHandover.Driver.OMNIPOD_5
+
+    override fun releaseRefusal(): LoanRefusal? = handover.releaseRefusal(bolusDeliveryInProgress)
+
+    override suspend fun release(): String? = handover.release()
+
+    override suspend fun take(session: String?): Boolean = handover.take(session)
+
+    override val isReleased: Boolean get() = podStateManager.isLentAway
+
+    override fun deliveredInsulin(): Double? = handover.deliveredInsulin()
+
+    override val otherControllerAt: StateFlow<Long?> get() = handover.guard.otherControllerAt
 
     private val podActivation = O5PodActivation(
         bleManager, podStateManager, preferences, rh, history, pumpSync, notificationManager, pumpEnactResultProvider, aapsLogger, clock

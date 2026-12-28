@@ -45,6 +45,8 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import kotlin.concurrent.Volatile
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 
 /**
  * [O5PodStateManager] persisted across app restarts, mirroring
@@ -540,6 +542,28 @@ class PersistedO5PodStateManager(
         }
     }
 
+    override var isLentAway: Boolean
+        get() = podState.lentAway
+        set(value) {
+            podState.lentAway = value
+            store()
+        }
+
+    override fun exportForHandover(): String = podStateJson.encodeToString(PodState.serializer(), podState.copy(lentAway = false))
+
+    override fun importFromHandover(text: String): Boolean {
+        val imported = try {
+            podStateJson.decodeFromString(PodState.serializer(), text)
+        } catch (ex: Exception) {
+            logger.error(LTag.PUMPCOMM, "AAPS on watch: the pod state can not be read", ex)
+            return false
+        }
+        if (imported.ltk == null || imported.bluetoothAddress == null) return false
+        podState = imported.copy(lentAway = false)
+        store()
+        return true
+    }
+
     override fun reloadIfChangedOutside(): Boolean = lock.withLock {
         if (_podState == null || preferences.getIfExists(O5StringNonPreferenceKey.PodState) == lastStored) return false
         logger.info(LTag.PUMPCOMM, "O5 Pod state was written from outside, loading it again")
@@ -561,6 +585,7 @@ class PersistedO5PodStateManager(
     }
 
     /** Internal (rather than private) to allow unit testing within this module. */
+    @OptIn(ExperimentalSerializationApi::class)
     @Serializable
     internal data class PodState(
         var bluetoothConnectionState: O5PodStateManager.BluetoothConnectionState =
@@ -574,6 +599,8 @@ class PersistedO5PodStateManager(
         var ltk: ByteArray? = null,
         var msgSequenceNumber: Byte = 1,
         var eapAkaSequenceNumber: Long = 0,
+        // AAPS on watch: this device lent the pod to the other device. Written only while it is so.
+        @EncodeDefault(EncodeDefault.Mode.NEVER) var lentAway: Boolean = false,
         var activationProgress: ActivationProgress = ActivationProgress.NOT_STARTED,
         var primePulseRate: Short? = null,
         var firstPrimeBolusVolume: Short? = null,

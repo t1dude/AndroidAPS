@@ -391,4 +391,16 @@ interface O5PodStateManager {
      * @return true when the state in memory was dropped, so the pod can be another one now
      */
     fun reloadIfChangedOutside(): Boolean = false
+
+    /**
+     * AAPS on watch: true while this device lent the pod to the other device. It is saved with the pod state,
+     * and no session with the pod starts while it is set.
+     */
+    var isLentAway: Boolean
+
+    /** AAPS on watch: the pod state as text for the other device (with [isLentAway] false). */
+    fun exportForHandover(): String
+
+    /** AAPS on watch: takes the pod state the other device exported. False when the text can not be read. */
+    fun importFromHandover(text: String): Boolean
 }

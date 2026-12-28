@@ -73,6 +73,7 @@ import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.O5PodStateManager
 import app.aaps.pump.omnipod.omnipod5.history.O5History
 import app.aaps.pump.omnipod.omnipod5.history.database.O5HistoryDatabase
 import app.aaps.pump.omnipod.omnipod5.bledriver.comm.pair.O5RegistrationData
+import app.aaps.pump.omnipod.omnipod5.handover.O5Handover
 import app.aaps.pump.omnipod.omnipod5.keys.O5StringNonPreferenceKey
 import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
@@ -139,7 +140,7 @@ class O5PumpPluginTest : TestBaseWithProfile() {
         plugin = O5PumpPlugin(
             aapsLogger, rh, preferences, commandQueue, bleManager, podStateManager, history, pumpSync,
             notificationManager, pumpEnactResultProvider, bolusProgressData, protectionCheck, bleReadyCheck, central, config, historyDatabase,
-            OmnipodAlerts(alerts, preferences, dateUtil, aapsLogger), TestO5Clock()
+            OmnipodAlerts(alerts, preferences, dateUtil, aapsLogger), TestO5Clock(), mock<O5Handover>()
         )
         // No status read yet. A mock would give 0, the number of the next command, and each dose command would read the
         // status first (avoidSequenceClash). The tests that need the number set it.

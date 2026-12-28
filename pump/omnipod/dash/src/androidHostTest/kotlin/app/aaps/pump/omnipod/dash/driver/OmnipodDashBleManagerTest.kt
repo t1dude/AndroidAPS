@@ -1,5 +1,6 @@
 package app.aaps.pump.omnipod.dash.driver
 
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.pump.omnipod.common.bledriver.comm.DashBleManager
 import app.aaps.pump.omnipod.common.bledriver.comm.Ids
 import app.aaps.pump.omnipod.common.bledriver.comm.exceptions.BusyException
@@ -29,6 +30,7 @@ import app.aaps.pump.omnipod.common.bledriver.event.PodEvent
 import app.aaps.pump.omnipod.common.bledriver.pod.command.base.Command
 import app.aaps.pump.omnipod.common.bledriver.pod.response.Response
 import app.aaps.pump.omnipod.common.bledriver.pod.state.OmnipodDashPodStateManager
+import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import com.google.common.truth.Truth.assertThat
 import io.reactivex.rxjava3.observers.TestObserver
 import org.junit.jupiter.api.BeforeEach
@@ -64,6 +66,8 @@ class OmnipodDashBleManagerTest {
     private val address = "00:11:22:33:44:55"
     private val ltk = ByteArray(16) { it.toByte() }
     private val firstSqn = EapSqn(1).value
+    private val dateUtil: DateUtil = mock()
+    private val loanGuard = DashLoanGuard()
     private lateinit var manager: RxDashBleManager
 
     @BeforeEach
@@ -79,7 +83,7 @@ class OmnipodDashBleManagerTest {
         whenever(connection.session).thenReturn(session)
         whenever(session.sendCommand(command)).thenReturn(CommandSendSuccess)
         whenever(session.readAndAckResponse()).thenReturn(CommandReceiveSuccess(response))
-        manager = RxDashBleManager(mock(), podState, mock(), connectionFactory, deviceManager)
+        manager = RxDashBleManager(mock(), podState, mock(), connectionFactory, deviceManager, dateUtil, loanGuard)
     }
 
     @Test
@@ -156,6 +160,50 @@ class OmnipodDashBleManagerTest {
             verify(podState).successfulConnections = 4
             verify(podState).commitEapAkaSequenceNumber()
         }
+    }
+
+    // AAPS on watch
+
+    @Test
+    fun `a pod lent to the other device starts no session`() {
+        whenever(podState.isLentAway).thenReturn(true)
+
+        manager.connect(1000).test().assertError(ConnectException::class.java)
+
+        verify(connectionFactory, never()).createConnection(any())
+    }
+
+    @Test
+    fun `a resynchronization nobody expected means another controller`() {
+        whenever(dateUtil.now()).thenReturn(5_000L)
+        whenever(connection.establishSession(any(), any(), any(), any())).thenReturn(EapSqn(100), null)
+
+        assertConnected(manager.connect(1000).test())
+
+        assertThat(loanGuard.otherControllerAt.value).isEqualTo(5_000L)
+    }
+
+    @Test
+    fun `the resynchronization after a take back is expected`() {
+        loanGuard.onTake()
+        whenever(connection.establishSession(any(), any(), any(), any())).thenReturn(EapSqn(100), null)
+
+        assertConnected(manager.connect(1000).test())
+
+        assertThat(loanGuard.otherControllerAt.value).isNull()
+    }
+
+    @Test
+    fun `a second session after a take does not expect a resynchronization any more`() {
+        loanGuard.onTake()
+        whenever(connection.establishSession(any(), any(), any(), any())).thenReturn(null)
+        assertConnected(manager.connect(1000).test())
+        manager.closeLink()
+        whenever(connection.establishSession(any(), any(), any(), any())).thenReturn(EapSqn(100), null)
+
+        assertConnected(manager.connect(1000).test())
+
+        assertThat(loanGuard.otherControllerAt.value).isNotNull()
     }
 
     @Test

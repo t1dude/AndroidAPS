@@ -1,5 +1,7 @@
 package app.aaps.pump.medtrum.compose
 
+import org.mockito.kotlin.doReturn
+import app.aaps.pump.medtrum.handover.MedtrumHandover
 import android.content.Context
 import app.aaps.core.interfaces.insulin.ConcentrationHelper
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -60,6 +62,9 @@ internal class MedtrumOverviewViewModelTest {
 
     private val medtrumPlugin: MedtrumPlugin = mock()
     private val medtrumPump: MedtrumPump = mock()
+
+    /** The patch is on this phone, not lent to the watch. */
+    private val handover: MedtrumHandover = mock { on { released } doReturn MutableStateFlow(false) }
 
     @BeforeEach
     fun setUp() {
@@ -123,7 +128,7 @@ internal class MedtrumOverviewViewModelTest {
 
     private fun createViewModel() = MedtrumOverviewViewModel(
         aapsLogger, rh, profileFunction, commandQueue, rxBus, dateUtil,
-        medtrumPlugin, medtrumPump, ch, preferences, uel, context
+        medtrumPlugin, medtrumPump, ch, preferences, uel, context, handover
     )
 
     @Test

@@ -35,6 +35,8 @@ import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 
 @Inject
 class OmnipodDashPodStateManagerImpl(
@@ -1023,6 +1025,28 @@ class OmnipodDashPodStateManagerImpl(
         }
     }
 
+    override var isLentAway: Boolean
+        get() = podState.lentAway
+        set(value) {
+            podState.lentAway = value
+            store()
+        }
+
+    override fun exportForHandover(): String = podStateJson.encodeToString(PodState.serializer(), podState.copy(lentAway = false))
+
+    override fun importFromHandover(text: String): Boolean {
+        val imported = try {
+            podStateJson.decodeFromString(PodState.serializer(), text)
+        } catch (ex: Exception) {
+            logger.error(LTag.PUMPCOMM, "AAPS on watch: the pod state can not be read", ex)
+            return false
+        }
+        if (imported.ltk == null || imported.bluetoothAddress == null) return false
+        podState = imported.copy(lentAway = false)
+        store()
+        return true
+    }
+
     override fun reloadIfChangedOutside(): Boolean = lock.withLock {
         if (_podState == null || preferences.getIfExists(DashStringNonPreferenceKey.PodState) == lastStored) return false
         logger.info(LTag.PUMPCOMM, "Pod state was written from outside, loading it again")
@@ -1043,6 +1067,7 @@ class OmnipodDashPodStateManagerImpl(
         return PodState()
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
     @Serializable
     data class PodState(
         var activationProgress: ActivationProgress = ActivationProgress.NOT_STARTED,
@@ -1061,6 +1086,8 @@ class OmnipodDashPodStateManagerImpl(
         var bluetoothAddress: String? = null,
         var ltk: ByteArray? = null,
         var eapAkaSequenceNumber: Long = 1,
+        // AAPS on watch: this device lent the pod to the other device. Written only while it is so.
+        @EncodeDefault(EncodeDefault.Mode.NEVER) var lentAway: Boolean = false,
         var timeZone: String? = null, // TimeZone ID (e.g. "Europe/Amsterdam")
         var timeZoneOffset: Int? = null,
         var timeZoneUpdated: Long? = null,

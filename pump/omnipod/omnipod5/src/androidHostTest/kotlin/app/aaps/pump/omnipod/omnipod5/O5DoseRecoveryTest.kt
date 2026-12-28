@@ -51,6 +51,7 @@ import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.InMemoryO5PodStateMana
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.O5PodStateManager
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.PersistedO5PodStateManager
 import app.aaps.pump.omnipod.omnipod5.bledriver.pod.state.nextBasalExpected
+import app.aaps.pump.omnipod.omnipod5.handover.O5Handover
 import app.aaps.pump.omnipod.omnipod5.history.O5History
 import app.aaps.pump.omnipod.omnipod5.history.database.O5HistoryDatabase
 import app.aaps.pump.omnipod.omnipod5.keys.O5StringNonPreferenceKey
@@ -162,7 +163,7 @@ class O5DoseRecoveryTest : TestBaseWithProfile() {
     private fun newPlugin() = O5PumpPlugin(
             aapsLogger, rh, preferences, queue, ble, state, history, sync,
             notificationManager, pumpEnactResultProvider, progress, protection, readyCheck, central, config, historyDatabase,
-            OmnipodAlerts(alerts, preferences, dateUtil, aapsLogger), bolusClock
+            OmnipodAlerts(alerts, preferences, dateUtil, aapsLogger), bolusClock, mock<O5Handover>()
         )
 
     private fun status(sequence: Int, delivery: DeliveryStatus, remaining: Int = 0, alerts: Int = 0): DefaultStatusResponse {

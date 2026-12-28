@@ -558,6 +558,13 @@ class SceneExecutor(
         )
     }
 
+    /** Schedules the end of the running scene, when this device did not start it itself (AAPS on watch). */
+    fun scheduleRunningSceneEnd() {
+        val state = activeSceneManager.getActiveState() ?: return
+        val endsAt = state.endsAt ?: return
+        if (!activeSceneManager.isExpired()) sceneExpiryScheduler.schedule(state.scene.name, maxOf(0L, endsAt - dateUtil.now()))
+    }
+
     /**
      * Dismiss the expired scene banner. No revert — everything already handled by onExpiry.
      *

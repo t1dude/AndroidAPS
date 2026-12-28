@@ -2,6 +2,7 @@ package app.aaps.plugins.automation
 
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.location.LocationServiceController
 import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
@@ -27,6 +28,7 @@ import org.mockito.Mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -101,7 +103,7 @@ class AutomationRuntimeSyncTest : TestBaseWithProfile() {
     private fun newRuntime(factory: AutomationEventFactory = eventFactory) = AutomationRuntime(
         mock<LocationPermissions>(), factory, aapsLogger, text, preferences, loop, rxBus, constraintChecker,
         config, locationServiceController, dateUtil, activePlugin, actionFactory, triggerFactory, triggerDeps, receiverStatusStore,
-        uel, profileRepository, sceneApi, mock()
+        uel, profileRepository, sceneApi, mock(), mock<PumpOwnership> { on { mayCommandPump } doReturn true }
     )
 
     private fun event(title: String) = eventFactory.newEvent().apply {

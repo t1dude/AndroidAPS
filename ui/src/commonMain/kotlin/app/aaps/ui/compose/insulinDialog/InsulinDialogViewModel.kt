@@ -17,6 +17,7 @@ import app.aaps.core.interfaces.clientcontrol.FailureReason
 import app.aaps.core.interfaces.clientcontrol.isNotDeliveryError
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.insulin.ConcentrationHelper
 import app.aaps.core.interfaces.insulin.InsulinManager
 import app.aaps.core.interfaces.plugin.ActivePlugin
@@ -89,7 +90,8 @@ class InsulinDialogViewModel(
     // (AppCoroutineBindings), so this is the same instance.
     private val appScope: CoroutineScope,
     nsClient: NsClient,
-    commandQueue: CommandQueue
+    commandQueue: CommandQueue,
+    pumpOwnership: PumpOwnership
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(InsulinDialogUiState())
@@ -128,7 +130,8 @@ class InsulinDialogViewModel(
         // confirm a "deliver" dialog that the Loop guard would then reject. Safer to start
         // checked and uncheck once we know the loop is running.
         val pumpInitialized = pump.isInitialized()
-        val isAapsClient = config.AAPSCLIENT
+        // While the watch has the pump, this phone sends its commands to the watch, like a client to its master
+        val isAapsClient = config.AAPSCLIENT || !pumpOwnership.mayCommandPump
         val initialForcedRecordOnly = true
 
         _uiState.update {

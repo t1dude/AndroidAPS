@@ -52,6 +52,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -112,7 +113,7 @@ internal class ClientControlRoundTripTest {
         whenever(alerts.active).thenReturn(active)
         whenever(bolusProgressData.state).thenReturn(MutableStateFlow(null))
         appScope = CoroutineScope(Dispatchers.Unconfined)
-        sut = ClientControlRoundTrip(publisher, pairingRepository, { nsClientV3Plugin }, nsClientRepository, config, dateUtil, alerts, rh, bolusProgressData, aapsLogger, masterDocVerifier, appScope)
+        sut = ClientControlRoundTrip(publisher, pairingRepository, { nsClientV3Plugin }, nsClientRepository, config, dateUtil, alerts, rh, bolusProgressData, aapsLogger, masterDocVerifier, mock(), appScope)
     }
 
     @Test

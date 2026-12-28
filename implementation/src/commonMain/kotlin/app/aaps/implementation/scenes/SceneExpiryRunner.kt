@@ -5,6 +5,7 @@ import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.awaitInitialized
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationId
@@ -49,7 +50,8 @@ class SceneExpiryRunner(
     private val rh: TextResolver,
     private val notificationManager: NotificationManager,
     private val config: Config,
-    private val dateUtil: DateUtil
+    private val dateUtil: DateUtil,
+    private val pumpOwnership: PumpOwnership
 ) : SceneExpiryCheck {
 
     private val mutex = Mutex()
@@ -59,11 +61,13 @@ class SceneExpiryRunner(
             aapsLogger.info(LTag.UI, "SceneExpiryRunner: app not yet initialized, retrying")
             return WorkOutcome.Retry("app not initialized")
         }
+        // The watch has the pump (AAPS on watch): it ends the scene, and says so here
+        if (!pumpOwnership.mayCommandPump) return WorkOutcome.Skipped("the pump is on the other device")
         return mutex.withLock { end(sceneName) }
     }
 
     override suspend fun endIfOverdue() {
-        if (!config.appInitialized) return
+        if (!config.appInitialized || !pumpOwnership.mayCommandPump) return
         mutex.withLock {
             val state = activeSceneManager.getActiveState() ?: return@withLock
             if (state.durationMs <= 0 || activeSceneManager.isExpired()) return@withLock

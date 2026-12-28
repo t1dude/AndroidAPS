@@ -17,6 +17,7 @@ import app.aaps.core.interfaces.alerts.LocalAlertUtils
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.notifications.AapsNotification
 import app.aaps.core.interfaces.notifications.AlarmSound
@@ -113,6 +114,15 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
     private val profileSwitchSilentGate = ProfileSwitchSilentGate()
     private val smbPause by lazy { SmbPauseImpl(aapsLogger, dateUtil) }
 
+    /** The phone has the pump, unless a test hands it to the watch ([phoneHasPump]). */
+    private var phoneHasPump = true
+    private val pumpOwnership = object : PumpOwnership {
+        override val mayCommandPump: Boolean get() = phoneHasPump
+        override val mayCommandPumpFlow = MutableStateFlow(true)
+        override fun allows(command: Command): Boolean = phoneHasPump
+        override suspend fun <T> handOff(block: suspend () -> T): T = block()
+    }
+
     class CommandQueueMocked(
         aapsLogger: AAPSLogger,
         rxBus: RxBus,
@@ -137,12 +147,13 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
         bolusProgressData: BolusProgressData,
         smbPause: SmbPause,
         uiInteraction: () -> UiInteraction,
-        alerts: () -> Alerts
+        alerts: () -> Alerts,
+        pumpOwnership: PumpOwnership
     ) : CommandQueueImplementation(
         aapsLogger, rxBus, rh, constraintChecker, profileFunction,
         activePlugin, config, dateUtil, fabricPrivacy,
         notificationManager, persistenceLayer, decimalFormatter, pumpEnactResultProvider, pumpSync, preferences, profileSwitchSilentGate, localAlertUtils, smsCommunicator, commandExecutor, appScope, bolusProgressData,
-        smbPause, uiInteraction, alerts
+        smbPause, uiInteraction, alerts, pumpOwnership
     ) {
 
         override fun notifyAboutNewCommand(): Boolean = true
@@ -180,7 +191,8 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             bolusProgressData,
             smbPause,
             { uiInteraction },
-            { alerts }
+            { alerts },
+            pumpOwnership
         )
 
     @BeforeEach
@@ -217,6 +229,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             whenever(constraintChecker.applyBasalConstraints(anyOrNull(), anyOrNull())).thenReturn(rateConstraint)
             val percentageConstraint = ConstraintObject(0, aapsLogger)
             whenever(constraintChecker.applyBasalPercentConstraints(anyOrNull(), anyOrNull())).thenReturn(percentageConstraint)
+            whenever(constraintChecker.applyTempBasalDurationConstraints(anyOrNull())).thenAnswer { it.getArgument(0) }
             whenever(rh.gs(app.aaps.core.ui.R.string.connectiontimedout)).thenReturn("Connection timed out")
             whenever(rh.gs(app.aaps.implementation.R.string.executing_right_now)).thenReturn("Executing right now")
             whenever(rh.gs(app.aaps.core.ui.R.string.command_replaced)).thenReturn("Replaced by newer command")
@@ -231,7 +244,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         // Real executor sharing this queue: notifyAboutNewCommand() signals it and it drains on its own thread.
         executor = CommandExecutor(
@@ -277,7 +290,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData, TestCommandExecutionPlatform(), notificationManager
@@ -312,7 +325,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData, TestCommandExecutionPlatform(), notificationManager
@@ -346,7 +359,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData, TestCommandExecutionPlatform(), notificationManager
@@ -385,7 +398,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData, TestCommandExecutionPlatform(), notificationManager
@@ -424,7 +437,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData, TestCommandExecutionPlatform(), notificationManager
@@ -458,7 +471,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData, TestCommandExecutionPlatform(), notificationManager
@@ -503,7 +516,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData, platform, notificationManager
@@ -541,7 +554,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData, platform, notificationManager
@@ -579,7 +592,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData, TestCommandExecutionPlatform(), notificationManager
@@ -608,7 +621,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData,
@@ -666,7 +679,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
             aapsLogger, rxBus, text, constraintChecker, profileFunction, activePlugin, config, dateUtil,
             fabricPrivacy, notificationManager, persistenceLayer, decimalFormatter, { pumpEnactResultProvider() },
             pumpSync, preferences, profileSwitchSilentGate, localAlertUtilsProvider, smsCommunicatorProvider,
-            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }
+            { executor }, testScope, bolusProgressData, smbPause, { uiInteraction }, { alerts }, pumpOwnership
         )
         executor = CommandExecutor(
             aapsLogger, fabricPrivacy, commandQueue, rxBus, activePlugin, text, preferences, config, bolusProgressData, TestCommandExecutionPlatform(), notificationManager
@@ -1801,6 +1814,35 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
 
         assertThat(commandQueue.isReadStatusScheduled()).isFalse()
         verify(fabricPrivacy, never()).logCustom("CommandExecutorStuck")
+    }
+
+    // --- AAPS on watch: the pump ownership gate ---
+
+    @Test
+    fun noCommandWaitsWhileTheWatchHasThePump() = runTest {
+        phoneHasPump = false
+        val result = commandQueue.readStatus("watch has it")
+        assertThat(result.success).isFalse()
+        assertThat(commandQueue.size()).isEqualTo(0)
+    }
+
+    @Test
+    fun aBolusIsRefusedAtOnceWhileTheWatchHasThePump() = runTest {
+        phoneHasPump = false
+        val result = commandQueue.bolus(DetailedBolusInfo().apply { insulin = 1.0 })
+        assertThat(result.success).isFalse()
+        assertThat(commandQueue.size()).isEqualTo(0)
+    }
+
+    @Test
+    fun aCommandThatWaitedIsDroppedWhenThePumpGoesToTheWatch() = runTest {
+        backgroundScope.launch { commandQueue.readStatus("before") }
+        yield()
+        assertThat(commandQueue.size()).isEqualTo(1)
+        phoneHasPump = false
+        commandQueue.pickup()
+        assertThat(commandQueue.performing()).isNull()
+        assertThat(commandQueue.size()).isEqualTo(0)
     }
 
     private class CustomCommand1 : CustomCommand {

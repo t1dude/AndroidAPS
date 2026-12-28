@@ -18,6 +18,7 @@ import app.aaps.core.interfaces.clientcontrol.isNotDeliveryError
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.insulin.ConcentrationHelper
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -94,7 +95,8 @@ class WizardDialogViewModel(
     // Unqualified: the graph binds the one application scope with and without @ApplicationScope
     // (AppCoroutineBindings), so this is the same instance.
     private val appScope: CoroutineScope,
-    private val commandQueue: CommandQueue
+    private val commandQueue: CommandQueue,
+    private val pumpOwnership: PumpOwnership
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(WizardDialogUiState())
@@ -211,7 +213,8 @@ class WizardDialogViewModel(
         val cantDeliverBolus = runningModeGuard.rejectionMessage(PumpCommandGate.CommandKind.BOLUS) != null
         // An AAPSCLIENT always delivers via the master (deliverManualWizard), so it is NEVER forced record-only;
         // only a master's own can't-deliver conditions force the local record-only log (matches Insulin/Treatment dialog).
-        val forcedRecordOnly = if (config.AAPSCLIENT) false else (cantDeliverBolus || !activePlugin.activePump.isInitialized())
+        // The same while the watch has the pump: it delivers.
+        val forcedRecordOnly = if (config.AAPSCLIENT || !pumpOwnership.mayCommandPump) false else (cantDeliverBolus || !activePlugin.activePump.isInitialized())
 
         _uiState.update {
             WizardDialogUiState(

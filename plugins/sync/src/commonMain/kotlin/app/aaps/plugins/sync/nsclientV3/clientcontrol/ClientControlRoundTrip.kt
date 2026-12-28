@@ -1,8 +1,6 @@
 package app.aaps.plugins.sync.nsclientV3.clientcontrol
 
 import app.aaps.core.data.json.OrgJsonCompat.optJsonObjectCompat
-import app.aaps.core.data.ui.ConfirmationLine
-import app.aaps.core.data.ui.ConfirmationRole
 import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.interfaces.alerts.CoreAlert
 import app.aaps.core.interfaces.clientcontrol.ActionProgress
@@ -12,29 +10,19 @@ import app.aaps.core.interfaces.clientcontrol.PendingAction
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.notifications.AlarmSound
 import app.aaps.core.interfaces.nsclient.NSClientRepository
 import app.aaps.core.interfaces.pump.BolusProgressData
-import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.resources.TextResolver
-import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.scenes.ClientControlSendResult
 import app.aaps.core.interfaces.utils.DateUtil
-import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.nssdk.localmodel.clientcontrol.AckEnvelope
 import app.aaps.core.nssdk.localmodel.clientcontrol.AckPhase
 import app.aaps.core.nssdk.localmodel.clientcontrol.AckStatus
-import app.aaps.core.nssdk.localmodel.clientcontrol.BolusPreview
 import app.aaps.core.nssdk.localmodel.clientcontrol.ClientControlMessage
 import app.aaps.core.nssdk.localmodel.clientcontrol.PongPayload
-import app.aaps.core.nssdk.localmodel.clientcontrol.PrefEntry
 import app.aaps.core.nssdk.localmodel.clientcontrol.ProgressEnvelope
-import app.aaps.core.nssdk.localmodel.clientcontrol.ProgressPhase
-import app.aaps.core.nssdk.localmodel.clientcontrol.WizardDetailDto
 import app.aaps.core.nssdk.utils.ClientControlCrypto
-import app.aaps.core.ui.CoreUiStrings
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
-import app.aaps.plugins.sync.nsclientV3.clientcontrol.ClientControlRoundTrip.Companion.PROGRESS_WATCHDOG_MS
 import app.aaps.plugins.sync.nsclientV3.clientcontrol.ClientControlRoundTrip.Companion.PROPAGATION_MARGIN_MS
 import app.aaps.plugins.sync.nsclientV3.clientcontrol.ClientControlRoundTrip.Companion.ROUND_TRIP_TTL_MS
 import dev.zacsweers.metro.AppScope
@@ -95,6 +83,7 @@ class ClientControlRoundTrip(
     private val bolusProgressData: BolusProgressData,
     private val aapsLogger: AAPSLogger,
     private val masterDocVerifier: MasterDocVerifier,
+    private val watchLink: WatchCommandLink,
     // Plain CoroutineScope, the same object as @ApplicationScope:
     // AppCoroutineBindings.unqualifiedAppScope provides the same scope unqualified.
     private val appScope: CoroutineScope
@@ -116,12 +105,6 @@ class ClientControlRoundTrip(
         const val PUMP_ROUND_TRIP_TTL_MS = 60_000L
         const val PROPAGATION_MARGIN_MS = 2_000L
         const val PING_TTL_MS = 10_000L
-
-        // Client progress-stall watchdog. The master streams ~1 progress frame/s while a bolus delivers,
-        // so this much silence means the stream stalled (master arm-TTL, NS outage, WS drop) before a
-        // terminal frame — the dialog would otherwise hang forever. A false trigger self-heals: the next
-        // frame clears the flag (see BolusProgressData.updateProgress).
-        const val PROGRESS_WATCHDOG_MS = 30_000L
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -139,10 +122,7 @@ class ClientControlRoundTrip(
     // Drops a late/out-of-order progress frame (NS can re-deliver or reorder).
     @Volatile private var lastProgressTs = 0L
 
-    // Client progress-stall watchdog job. Re-armed on every fresh in-flight frame, cancelled on a
-    // terminal frame; if it elapses it flags the dialog stalled. Only ever touched from onProgressDoc,
-    // which runs single-threaded on the Socket.IO callback thread, so cancel-then-relaunch is race-free.
-    private var progressWatchdogJob: Job? = null
+    private val progressMirror = RemoteBolusProgress(bolusProgressData, aapsLogger, appScope)
 
     init {
         // Client→master alarm-clear (one-directional, by design): when the user answers the relayed
@@ -195,16 +175,7 @@ class ClientControlRoundTrip(
         // not feed ackEvents; the master itself alarmed locally too (executor, phase 1a).
         if (ack.phase == AckPhase.Delivery) {
             if (ack.status == AckStatus.Failed) {
-                // payload is the master-authored full text ("title\n<pump detail>"); show it as-is, don't re-prefix the title.
-                val text = ack.payload?.let { TextRef.Literal(it) } ?: CoreUiStrings.treatmentdeliveryerror
-                // A command the master dropped on purpose (its queue was cleared by a settings import) did not fail
-                // on the pump, so it must not alarm here either — the master itself only chimes once. It still has
-                // to be shown: nothing re-sends a bolus.
-                val now = dateUtil.now()
-                if (ack.reason.toFailureReason() == FailureReason.Cancelled)
-                    CoreAlert.BOLUS_CANCELLED.raiseEvent(alerts, text, now)
-                else
-                    CoreAlert.BOLUS_FAILED.raiseEvent(alerts, text, now, AlarmSound.BOLUS_ERROR)
+                alerts.raiseDeliveryFailure(ack, dateUtil.now())
             }
             return
         }
@@ -231,53 +202,15 @@ class ClientControlRoundTrip(
         nsClientV3Plugin().bumpMasterSignal(dateUtil.now())
         if (env.timestamp <= lastProgressTs) return // stale / out-of-order
         lastProgressTs = env.timestamp
-        when (env.phase) {
-            ProgressPhase.Active   -> {
-                if (bolusProgressData.state.value == null) bolusProgressData.start(env.insulin, isSMB = false)
-                bolusProgressData.updateProgress(env.percent, TextRef.Literal(env.status), PumpInsulin(env.delivered))
-                bolusProgressData.enableStopDelivery(env.stopDeliveryEnabled)
-                armProgressWatchdog()
-            }
-
-            ProgressPhase.Complete -> {
-                cancelProgressWatchdog()
-                // The master's last values. The Active frames are throttled to one per second, so the last
-                // delivered amount often comes only here; without it the dialog ends on the amount before.
-                bolusProgressData.updateProgress(env.percent, TextRef.Literal(env.status), PumpInsulin(env.delivered))
-                bolusProgressData.completeAndAutoClear()
-            }
-
-            ProgressPhase.Cleared  -> {
-                cancelProgressWatchdog(); bolusProgressData.clear()
-            }
-        }
+        progressMirror.show(env)
     }
 
-    /**
-     * (Re)start the progress-stall watchdog after a fresh in-flight frame. If [PROGRESS_WATCHDOG_MS]
-     * passes with no further frame (the master stopped mirroring, or NS comms dropped) the dialog is
-     * flagged stalled so it can offer a manual dismiss instead of hanging on a terminal frame that
-     * will never arrive. Re-arming cancels the previous timer, so a steady stream never trips it.
-     */
-    private fun armProgressWatchdog() {
-        // Capture the generation now so a late fire can't flag a newer bolus (markStalled re-checks it).
-        val expectedGeneration = bolusProgressData.currentGeneration
-        progressWatchdogJob?.cancel()
-        progressWatchdogJob = appScope.launch {
-            delay(PROGRESS_WATCHDOG_MS)
-            aapsLogger.debug(LTag.NSCLIENT, "ClientControl: progress watchdog fired — marking bolus dialog stalled")
-            bolusProgressData.markStalled(expectedGeneration)
-        }
-    }
-
-    /** Cancel the watchdog on a terminal frame — nothing more to wait for. */
-    private fun cancelProgressWatchdog() {
-        progressWatchdogJob?.cancel()
-        progressWatchdogJob = null
-    }
-
-    /** Fire-and-forget: publish a StopBolus to the master to abort the bolus being mirrored here. Client-only. */
+    /** Fire-and-forget: a StopBolus to the master, or to the watch that has the pump, to abort the bolus being mirrored here. */
     override fun stopBolus() {
+        if (watchLink.watchHasPump) {
+            watchLink.stopBolus()
+            return
+        }
         if (!config.AAPSCLIENT) return
         appScope.launch { publisher.publish(ClientControlMessage.StopBolus) }
     }
@@ -315,8 +248,10 @@ class ClientControlRoundTrip(
         currentRun.exchange(null)?.cancel()
     }
 
+    override val watchHasPump: Boolean get() = watchLink.watchHasPump
+
     override suspend fun execute(command: ClientControlActionDispatcher.Command, label: String, localExecute: suspend () -> ActionProgress): ActionProgress =
-        if (config.AAPSCLIENT) run(command, label)
+        if (config.AAPSCLIENT || watchHasPump) run(command, label)
         else {
             // Master: execute locally (instant). Success is silent; a failure surfaces on the SAME modal.
             val result = localExecute()
@@ -332,6 +267,7 @@ class ClientControlRoundTrip(
      */
     override suspend fun run(command: ClientControlActionDispatcher.Command, label: String): ActionProgress {
         val shownAt = dateUtil.now()
+        val overWatch = watchHasPump
         var terminal: ActionProgress = ActionProgress.Unconfirmed(FailureReason.NoReply)
         try {
             coroutineScope {
@@ -345,7 +281,7 @@ class ClientControlRoundTrip(
             // No ack came back (timeout / connection lost) → we don't actually know the master's state.
             // Flip offline so the app-level probe pings + re-pulls and the real result reconciles, rather
             // than leaving a stale optimistic guess. Self-heals on the next pong/heartbeat.
-            if (terminal is ActionProgress.Unconfirmed) nsClientV3Plugin().markMasterUnreachable()
+            if (terminal is ActionProgress.Unconfirmed && !overWatch) nsClientV3Plugin().markMasterUnreachable()
             if (terminal is ActionProgress.Applied || terminal is ActionProgress.Prepared) {
                 val visibleMs = dateUtil.now() - shownAt
                 if (visibleMs < ClientControlActionDispatcher.MIN_MODAL_VISIBLE_MS)
@@ -369,23 +305,11 @@ class ClientControlRoundTrip(
         }
         try {
             send(ActionProgress.Sending)
-            val message = when (command) {
-                is ClientControlActionDispatcher.Command.PreferenceEdit ->
-                    ClientControlMessage.PreferencesUpdate(command.prefs.mapValues { (_, v) -> PrefEntry(value = v.first, lastModified = v.second) })
-
-                is ClientControlActionDispatcher.Command.ScenePrepare   -> ClientControlMessage.ScenePrepare(command.sceneId, command.durationMinutes)
-                is ClientControlActionDispatcher.Command.SceneCommit    -> ClientControlMessage.SceneCommit(command.bolusId)
-                is ClientControlActionDispatcher.Command.SceneStop      -> ClientControlMessage.SceneStop(command.triggerChain)
-                is ClientControlActionDispatcher.Command.SceneChangePrepare -> with(command.change) { ClientControlMessage.SceneChangePrepare(endsAt, profilePercentage, targetMgdl, smb) }
-                is ClientControlActionDispatcher.Command.SceneChangeCommit -> ClientControlMessage.SceneChangeCommit(command.bolusId)
-                is ClientControlActionDispatcher.Command.BolusPrepare   -> ClientControlMessage.BolusPrepare(command.guid)
-                is ClientControlActionDispatcher.Command.BolusCommit    -> ClientControlMessage.BolusCommit(command.bolusId, command.asAdvisor, command.correctionU)
-                is ClientControlActionDispatcher.Command.WizardPrepare  -> with(command.inputs) {
-                    ClientControlMessage.WizardPrepare(bg, carbs, percentage, directCorrection, carbTime, useBg, useCob, useIob, useTt, useTrend, alarm, notes, eCarbsGrams, eCarbsDelayMinutes, eCarbsDurationHours, profileName)
-                }
-
-                is ClientControlActionDispatcher.Command.BatchPrepare   -> ClientControlMessage.BatchPrepare(command.actions.map { it.toDto() })
-                is ClientControlActionDispatcher.Command.EatReminderControl -> ClientControlMessage.EatReminderControl(command.action.name)
+            val message = command.toMessage()
+            if (watchLink.watchHasPump) {
+                val pumpDirect = command is ClientControlActionDispatcher.Command.BolusCommit && command.pumpDirect
+                send(watchLink.run(message, pumpDirect) { send(ActionProgress.MasterExecuting) })
+                return@channelFlow
             }
             // A pump-direct commit waits the longer window (the master blocks on the pump); everything else is fast-or-never.
             val ttl = if (command is ClientControlActionDispatcher.Command.BolusCommit && command.pumpDirect) PUMP_ROUND_TRIP_TTL_MS else ROUND_TRIP_TTL_MS
@@ -413,7 +337,7 @@ class ClientControlRoundTrip(
                 ackEvents.filter { it.commandCounter == counter }.collect { ack ->
                     when (ack.phase) {
                         AckPhase.Executing -> if (ack.status == AckStatus.Pending) send(ActionProgress.MasterExecuting)
-                        AckPhase.Done      -> doneOutcome(ack)?.let { terminal.complete(it) }
+                        AckPhase.Done      -> ack.outcome()?.let { terminal.complete(it) }
                         AckPhase.Delivery  -> Unit // late async-failure relay; handled out-of-band in onAckDoc, never emitted into ackEvents
                     }
                 }
@@ -438,36 +362,6 @@ class ClientControlRoundTrip(
         }
     }
 
-    private fun doneOutcome(ack: AckEnvelope): ActionProgress? = when (ack.status) {
-        // A BolusPrepare ack carries the signed BolusPreview payload → Prepared (hand off to the confirm
-        // dialog); every other Ok is a plain Applied (payload PRESENCE disambiguates prepare from commit/scene/TT).
-        AckStatus.Ok      -> ack.payload?.let { payloadToPrepared(it) } ?: ActionProgress.Applied
-        // ack.reason carries the FailureReason code NAME (set master-side); map it back, Unknown if newer.
-        // ack.payload carries the master's specific detail (e.g. "no BG") for a BolusComputeFailed.
-        AckStatus.Failed  -> ActionProgress.Rejected(ack.reason.toFailureReason(), ack.payload)
-        AckStatus.Expired -> ActionProgress.Rejected(FailureReason.Expired)
-        AckStatus.Pending -> null // not terminal
-    }
-
-    /** Parse the signed [BolusPreview] payload of a BolusPrepare ack into an [ActionProgress.Prepared]. */
-    private fun payloadToPrepared(payload: String): ActionProgress {
-        val preview = runCatching { json.decodeFromString<BolusPreview>(payload) }.getOrNull()
-            ?: return ActionProgress.Rejected(FailureReason.Internal)
-        return ActionProgress.Prepared(
-            id = preview.bolusId,
-            lines = preview.lines.map { ConfirmationLine(roleOf(it.role), it.text) },
-            advisorApplies = preview.advisorApplies,
-            advisorLines = preview.advisorLines.map { ConfirmationLine(roleOf(it.role), it.text) },
-            wizardDetail = preview.wizardDetail?.toDomain(),
-        )
-    }
-
-    private fun roleOf(name: String): ConfirmationRole =
-        ConfirmationRole.entries.firstOrNull { it.name == name } ?: ConfirmationRole.NORMAL
-
-    private fun String?.toFailureReason(): FailureReason =
-        FailureReason.entries.firstOrNull { it.name == this } ?: FailureReason.Unknown
-
     /** Last-chance single read of the ACK doc before declaring Unconfirmed (covers a WS-missed ack). */
     private suspend fun pollAck(counter: Long): ActionProgress? {
         val client = nsClientV3Plugin().nsAndroidClient ?: return null
@@ -478,7 +372,7 @@ class ClientControlRoundTrip(
         val ack = runCatching { json.decodeFromJsonElement(AckEnvelope.serializer(), ackObj) }.getOrNull() ?: return null
         if (ack.clientId != clientId || ack.commandCounter != counter || ack.phase != AckPhase.Done) return null
         if (!signedByMaster { ClientControlCrypto.verifyAck(it, ack) }) return null
-        return doneOutcome(ack)
+        return ack.outcome()
     }
 
     /**
@@ -496,29 +390,3 @@ class ClientControlRoundTrip(
         return secrets.drop(1).any(verify)
     }
 }
-
-private fun WizardDetailDto.toDomain() = EventData.WizardDetail(
-    totalInsulin = totalInsulin,
-    unclampedInsulin = unclampedInsulin,
-    carbs = carbs,
-    insulinFromBG = insulinFromBG,
-    insulinFromTrend = insulinFromTrend,
-    insulinFromCOB = insulinFromCOB,
-    insulinFromCarbs = insulinFromCarbs,
-    insulinFromBolusIOB = insulinFromBolusIOB,
-    insulinFromBasalIOB = insulinFromBasalIOB,
-    includeBolusIOB = includeBolusIOB,
-    includeBasalIOB = includeBasalIOB,
-    percentageCorrection = percentageCorrection,
-    cob = cob,
-    tempTargetLabel = tempTargetLabel,
-    ic = ic,
-    sens = sens,
-    eCarbsGrams = eCarbsGrams,
-    eCarbsDelayMinutes = eCarbsDelayMinutes,
-    eCarbsDurationHours = eCarbsDurationHours,
-    carbTimeMinutes = carbTimeMinutes,
-    alarm = alarm,
-    maxBolus = maxBolus,
-    bolusStep = bolusStep,
-)

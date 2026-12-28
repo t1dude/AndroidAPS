@@ -1,5 +1,6 @@
 package app.aaps.plugins.aps.loop
 
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.DS
@@ -133,6 +134,9 @@ class LoopPlugin(
     private val smbPause: SmbPause,
     // A provider: the alert core reaches the plugins, this one among them
     private val alerts: () -> Alerts,
+    // AAPS on watch: no loop on the phone while the watch has the pump
+    private val pumpOwnership: PumpOwnership,
+
     @ApplicationScope private val appScope: CoroutineScope
 ) : PluginBase(
     PluginDescription()
@@ -551,6 +555,13 @@ class LoopPlugin(
         invokeMutex.lock()
         try {
             aapsLogger.debug(LTag.APS, "invoke from $initiator")
+            // The other device has the pump and loops (AAPS on watch). This one sends nothing, not even the
+            // running mode reconcile, which could cancel a temp basal.
+            if (!pumpOwnership.mayCommandPump) {
+                aapsLogger.debug(LTag.APS, "Loop: the pump is on the other device")
+                rxBus.send(EventLoopSetLastRunGui(rh.gs(CoreUiStrings.loop_pump_on_other_device)))
+                return@withContext
+            }
             // Reconcile before reading the mode: reads are pure now, so this is what makes the loop act on
             // a mode that matches the pump state and the current constraints.
             runningModePreCheck()
@@ -604,6 +615,10 @@ class LoopPlugin(
             resultAfterConstraints.rate = constraintChecker.applyBasalConstraints(resultAfterConstraints.rateConstraint!!, profile).value()
             resultAfterConstraints.percentConstraint = ConstraintObject(resultAfterConstraints.percent, aapsLogger)
             resultAfterConstraints.percent = constraintChecker.applyBasalPercentConstraints(resultAfterConstraints.percentConstraint!!, profile).value()
+            // Here and not only in the queue: the request is compared with the temp basal that runs, so a longer one
+            // than the pump may get would be sent again on every run
+            if (resultAfterConstraints.duration > 0)
+                resultAfterConstraints.duration = constraintChecker.applyTempBasalDurationConstraints(ConstraintObject(resultAfterConstraints.duration, aapsLogger)).value()
             resultAfterConstraints.smbConstraint = ConstraintObject(resultAfterConstraints.smb, aapsLogger)
             resultAfterConstraints.smb = constraintChecker.applyBolusConstraints(resultAfterConstraints.smbConstraint!!).value()
 

@@ -27,6 +27,7 @@ import app.aaps.core.interfaces.clientcontrol.isNotDeliveryError
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.ExternalOptions
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.overview.InsulinNowProvider
@@ -142,7 +143,8 @@ class MainViewModel(
     private val clientControlDispatcher: ClientControlActionDispatcher,
     private val overviewStates: OverviewStates,
     private val smbSwitch: SmbSwitch,
-    private val insulinNowProvider: InsulinNowProvider
+    private val insulinNowProvider: InsulinNowProvider,
+    private val pumpOwnership: PumpOwnership
 ) : ViewModel() {
 
     // Event-driven state (drawer, dialogs, simple-mode preference). Imperative .update{} calls
@@ -753,7 +755,7 @@ class MainViewModel(
         // preconditions are re-checked at execute time as a TOCTOU guard inside the resolver;
         // on AAPSClient we use the catalog-only check (the local pump/loop/profile don't
         // reflect master state — see SceneChainTargetResolver KDoc).
-        val target = if (config.AAPSCLIENT) sceneChainTargetResolver.resolveCatalogChainTarget(activeState.scene)
+        val target = if (config.AAPSCLIENT || !pumpOwnership.mayCommandPump) sceneChainTargetResolver.resolveCatalogChainTarget(activeState.scene)
         else sceneChainTargetResolver.resolveRunnableChainTarget(activeState.scene)
         _actionConfirmation.update {
             if (target != null) ActionConfirmation(

@@ -14,6 +14,7 @@ import app.aaps.core.interfaces.clientcontrol.FailureReason
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.Constraint
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.insulin.ConcentrationHelper
 import app.aaps.core.interfaces.insulin.InsulinManager
 import app.aaps.core.interfaces.plugin.ActivePlugin
@@ -117,7 +118,7 @@ internal class InsulinDialogViewModelTest {
     private fun create() = InsulinDialogViewModel(
         constraintChecker, profileFunction, profileUtil, activePlugin, ch, insulinManager,
         config, automation, decimalFormatter, loop, preferences, rh, dateUtil, hardLimits, batchExecutor,
-        rxBus, CoroutineScope(UnconfinedTestDispatcher()), nsClient, commandQueue
+        rxBus, CoroutineScope(UnconfinedTestDispatcher()), nsClient, commandQueue, mock<PumpOwnership> { on { mayCommandPump } doReturn true }
     )
 
     @Test

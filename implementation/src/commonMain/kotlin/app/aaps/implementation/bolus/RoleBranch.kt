@@ -14,7 +14,8 @@ import dev.zacsweers.metro.SingleIn
  * The shared role branch for the two-step relayed execution path — extracted from [BatchExecutorImpl] and
  * [WizardExecutorImpl], which were structurally identical twins. On a paired CLIENT the request is routed to the
  * master over the signed round-trip (gated on `masterReachable` per the offline-block decision); on a MASTER it
- * runs against the local executor. The only per-path difference is the client [ClientControlActionDispatcher.Command]
+ * runs against the local executor. A phone whose pump is with the watch (AAPS on watch) routes it to the watch in the
+ * same way. The only per-path difference is the client [ClientControlActionDispatcher.Command]
  * to dispatch and the master executor call to make — both supplied by the caller — so the gate, the round-trip,
  * and the `PrepareResult`/`ConfirmResult` → [ActionProgress] mapping live exactly once here.
  */
@@ -36,6 +37,7 @@ class RoleBranch(
         clientCommand: ClientControlActionDispatcher.Command,
         masterPrepare: suspend () -> MasterActionExecutor.PrepareResult
     ): ActionProgress {
+        if (dispatcher.watchHasPump) return dispatcher.run(clientCommand, label)
         if (config.AAPSCLIENT) {
             if (!nsClient.masterReachable.value) return ActionProgress.Rejected(clientBlockReason())
             return dispatcher.run(clientCommand, label)
@@ -65,6 +67,7 @@ class RoleBranch(
         clientCommand: ClientControlActionDispatcher.Command,
         masterConfirm: suspend ((MasterActionExecutor.Failure) -> Unit) -> MasterActionExecutor.ConfirmResult
     ): ActionProgress {
+        if (dispatcher.watchHasPump) return dispatcher.run(clientCommand, label)
         if (config.AAPSCLIENT) {
             if (!nsClient.masterReachable.value) return ActionProgress.Rejected(clientBlockReason())
             return dispatcher.run(clientCommand, label)
@@ -87,7 +90,7 @@ class RoleBranch(
      * entry and its SMB pause run out by themselves.
      */
     fun discard(masterDiscard: () -> Unit) {
-        if (!config.AAPSCLIENT) masterDiscard()
+        if (!config.AAPSCLIENT && !dispatcher.watchHasPump) masterDiscard()
     }
 
     /**

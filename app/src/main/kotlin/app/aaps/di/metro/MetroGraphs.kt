@@ -58,6 +58,7 @@ import app.aaps.core.objects.workflow.MetroWorkerCreator
 import app.aaps.database.AppRepository
 import app.aaps.database.di.DatabaseConfig
 import app.aaps.di.ExternalOptionsOverride
+import app.aaps.implementation.handover.PhoneLoanCoordinator
 import app.aaps.implementation.lifecycle.ProcessLifecycleListener
 import app.aaps.implementation.plugin.PluginStore
 import app.aaps.implementation.resources.ResourceHelperImpl
@@ -315,4 +316,5 @@ class MetroGraphs(
     val fabricPrivacyImpl: FabricPrivacyImpl get() = root.fabricPrivacyImpl
     val processLifecycleListener: ProcessLifecycleListener get() = root.processLifecycleListener
     val profileRepository: ProfileRepository get() = root.profileRepository
+    val phoneLoanCoordinator: PhoneLoanCoordinator get() = root.phoneLoanCoordinator
 }

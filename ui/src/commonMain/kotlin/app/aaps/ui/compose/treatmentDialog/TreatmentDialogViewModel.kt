@@ -14,6 +14,7 @@ import app.aaps.core.interfaces.clientcontrol.FailureReason
 import app.aaps.core.interfaces.clientcontrol.isNotDeliveryError
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.insulin.ConcentrationHelper
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.profile.ProfileFunction
@@ -69,7 +70,8 @@ class TreatmentDialogViewModel(
     // Unqualified: the graph binds the one application scope with and without @ApplicationScope
     // (AppCoroutineBindings), so this is the same instance.
     private val appScope: CoroutineScope,
-    commandQueue: CommandQueue
+    commandQueue: CommandQueue,
+    pumpOwnership: PumpOwnership
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TreatmentDialogUiState())
@@ -99,7 +101,8 @@ class TreatmentDialogViewModel(
         val maxInsulin = if (constrainedMax > 0.0) constrainedMax else hardLimits.maxBolus()
         val maxCarbs = constraintChecker.getMaxCarbsAllowed().value()
         val bolusStep = pump.pumpDescription.bolusStep
-        val isAapsClient = config.AAPSCLIENT
+        // While the watch has the pump, this phone sends its commands to the watch, like a client to its master
+        val isAapsClient = config.AAPSCLIENT || !pumpOwnership.mayCommandPump
         // Conservative default: start in record-only mode and relax only after the async
         // loop.runningMode() check below confirms the loop is actually running. Avoids
         // letting a fast-tapping user submit a real-delivery flow that the guard would

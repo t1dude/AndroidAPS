@@ -10,6 +10,7 @@ import app.aaps.core.interfaces.alerts.CoreAlert
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.db.ProcessedTbrEbData
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.plugin.ActivePlugin
@@ -67,7 +68,8 @@ class RunningModeReconciler(
     private val rh: TextResolver,
     // A provider: the alert core reaches the active pump
     private val alerts: () -> Alerts,
-    private val appScope: CoroutineScope
+    private val appScope: CoroutineScope,
+    private val pumpOwnership: PumpOwnership
 ) {
 
     // Serializes the change observer and [verifyZeroDelivery]. Both read the pump state and then send
@@ -154,10 +156,12 @@ class RunningModeReconciler(
     private suspend fun reconcileStartup() {
         val now = dateUtil.now()
         val active = persistenceLayer.getRunningModeActiveAt(now)
-        val action = ReconcilerDecision.decide(RM.Mode.CLOSED_LOOP, active.mode)
-        executeAction(action, active, now)
-        handleStartupDrift(active.mode, now)
-        updateZeroTbrAlarm(active)
+        if (pumpOwnership.mayCommandPump) {
+            val action = ReconcilerDecision.decide(RM.Mode.CLOSED_LOOP, active.mode)
+            executeAction(action, active, now)
+            handleStartupDrift(active.mode, now)
+            updateZeroTbrAlarm(active)
+        }
         lastReconciledMode = active.mode
         lastReconciledRowId = active.id
         lastReconciledDuration = active.duration
@@ -182,6 +186,8 @@ class RunningModeReconciler(
     }
 
     private suspend fun onAnyChange() {
+        // The other device has the pump (AAPS on watch) and does this. Its mode changes arrive here as records.
+        if (!pumpOwnership.mayCommandPump) return
         val now = dateUtil.now()
         val current = persistenceLayer.getRunningModeActiveAt(now)
         val prevMode = lastReconciledMode
@@ -225,7 +231,7 @@ class RunningModeReconciler(
      * Does nothing until [start] has run on a device that drives the pump.
      */
     suspend fun verifyZeroDelivery() {
-        if (observerJob == null) return
+        if (observerJob == null || !pumpOwnership.mayCommandPump) return
         mutex.withLock {
             val now = dateUtil.now()
             val active = persistenceLayer.getRunningModeActiveAt(now)

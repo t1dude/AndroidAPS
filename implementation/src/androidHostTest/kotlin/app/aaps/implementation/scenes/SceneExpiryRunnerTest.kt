@@ -5,6 +5,7 @@ import app.aaps.core.data.model.Scene
 import app.aaps.core.data.model.SceneEndAction
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.InitProgress
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.objects.workflow.WorkOutcome
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.shared.tests.TestBaseWithProfile
@@ -35,10 +36,12 @@ class SceneExpiryRunnerTest : TestBaseWithProfile() {
     @Mock lateinit var sceneRepository: SceneRepository
     @Mock lateinit var loop: Loop
 
+    private var mayCommandPump = true
+
     private fun runner() =
         SceneExpiryRunner(
             aapsLogger, activeSceneManager, sceneExecutor, sceneRepository,
-            loop, activePlugin, profileFunction, baseText, notificationManager, config, dateUtil
+            loop, activePlugin, profileFunction, baseText, notificationManager, config, dateUtil, mock<PumpOwnership> { on { mayCommandPump } doReturn mayCommandPump }
         )
 
     /** A real timed state, for the overdue check, which reads the times. */
@@ -83,6 +86,16 @@ class SceneExpiryRunnerTest : TestBaseWithProfile() {
         val outcome = runner().run("MyScene")
 
         assertThat(outcome).isInstanceOf(WorkOutcome.Skipped::class.java)
+        verify(sceneExecutor, never()).onExpiry()
+    }
+
+    @Test
+    fun `while the watch has the pump this phone does not end the scene`() = runTest {
+        mayCommandPump = false
+        whenever(activeSceneManager.getActiveState()).thenReturn(mock<ActiveSceneState>())
+
+        runner().run("MyScene")
+
         verify(sceneExecutor, never()).onExpiry()
     }
 

@@ -21,6 +21,7 @@ import app.aaps.core.interfaces.bolus.BatchAction
 import app.aaps.core.interfaces.bolus.MasterActionExecutor
 import app.aaps.core.interfaces.configuration.ConfigBuilder
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.pump.BolusProgressData
 import app.aaps.core.interfaces.pump.PumpStatusProvider
@@ -60,8 +61,10 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mock
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.isNull
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyBlocking
@@ -92,6 +95,7 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
      */
     private val text = generatedTextResolver("sync" to SyncStringsValues::textOf)
 
+    private val pumpOwnership = mock<PumpOwnership> { on { mayCommandPump } doReturn true }
     private val repository = SmsCommunicatorRepository()
     private lateinit var smsCommunicatorPlugin: SmsCommunicatorPlugin
     private val modeClosed = "Closed Loop"
@@ -146,7 +150,7 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
             aapsLogger, text, smsManager, preferences, constraintChecker, profileFunction, profileUtil, activePlugin, profileRepository,
             commandQueue, loop, iobCobCalculator, otp, config, dateUtilMocked, uel,
             smbGlucoseStatusProvider, decimalFormatter, configBuilder, pumpStatusProvider, notificationManager,
-            runningModeGuard, bolusProgressData, { masterActionExecutor }, repository
+            runningModeGuard, bolusProgressData, { masterActionExecutor }, repository, pumpOwnership
         )
         smsCommunicatorPlugin.setPluginEnabledBlocking(PluginType.SYNC, true)
         // Pump commands go through the executor now; the plugin itself only reads the pump status.
@@ -198,6 +202,22 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
     @Test fun isAllowedNumberTest() {
         assertThat(smsCommunicatorPlugin.isAllowedNumber("5678")).isTrue()
         assertThat(smsCommunicatorPlugin.isAllowedNumber("56")).isFalse()
+    }
+
+    @Test fun whileTheWatchHasThePumpCommandsAreRefused() = runTest {
+        whenever(pumpOwnership.mayCommandPump).thenReturn(false)
+        whenever(preferences.get(BooleanKey.SmsAllowRemoteCommands)).thenReturn(true)
+
+        for (command in listOf("BOLUS 1", "TARGET HYPO", "LOOP SUSPEND 20", "CARBS 10", "BASAL STOP")) {
+            smsCommunicatorPlugin.messages = ArrayList()
+            smsCommunicatorPlugin.processSms(Sms("1234", command))
+            assertThat(smsCommunicatorPlugin.messages[1].text).contains("The watch has the pump")
+            assertThat(smsCommunicatorPlugin.messageToConfirm).isNull()
+        }
+        smsCommunicatorPlugin.messages = ArrayList()
+        smsCommunicatorPlugin.processSms(Sms("1234", "BG"))
+        assertThat(smsCommunicatorPlugin.messages[1].text).contains("Last BG: 100")
+        assertThat(batches).isEmpty()
     }
 
     @Test fun processSmsTest() = runTest {

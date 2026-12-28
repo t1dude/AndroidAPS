@@ -214,6 +214,7 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
             aapsLogger.debug("Phone: " + Build.MANUFACTURER + " " + Build.MODEL)
             registerLocalBroadcastReceiver()
             setupRemoteConfig()
+            metroGraphs.phoneLoanCoordinator.start()
 
             // trigger here to see the new version on app start after an update
             handler.postDelayed({ versionCheckersUtils.triggerCheckVersion() }, 30000)

@@ -123,6 +123,7 @@ import app.aaps.core.utils.receivers.DataInbox
 import app.aaps.database.AppRepository
 import app.aaps.database.di.DatabaseConfig
 import app.aaps.di.ExternalOptionsOverride
+import app.aaps.implementation.handover.PhoneLoanCoordinator
 import app.aaps.implementation.lifecycle.ProcessLifecycleListener
 import app.aaps.implementation.maintenance.cloud.CloudStorageManager
 import app.aaps.implementation.plugin.PluginStore
@@ -505,6 +506,10 @@ interface AppRootGraph : MetroViewModelMultibindings {
     val xdripSourcePlugin: XdripSourcePlugin
     val nsClientSourcePlugin: NSClientSourcePlugin
     val nsClientSource: NSClientSource
+
+    /** AAPS on watch: the phone's side. `MainApp` starts it. */
+    val phoneLoanCoordinator: PhoneLoanCoordinator
+
     val dexcomPlugin: DexcomPlugin
 
     val sourceGraph: SourceMetroGraph

@@ -125,4 +125,16 @@ class RoleBranchTest : TestBase() {
         val result = roleBranch(client = true).commit("l", command) { error("master path must not run") }
         assertThat(result).isEqualTo(ActionProgress.Applied)
     }
+
+    // ---- AAPS on watch: the watch has the pump ----
+
+    @Test fun watchHasPump_theCommandGoesToTheWatch() = runTest {
+        whenever(dispatcher.watchHasPump).thenReturn(true)
+        whenever(dispatcher.run(command, "l")).thenReturn(ActionProgress.Applied)
+        val branch = roleBranch(client = false)
+
+        assertThat(branch.prepare("l", command) { error("this phone must not prepare it") }).isEqualTo(ActionProgress.Applied)
+        assertThat(branch.commit("l", command) { error("this phone must not give it") }).isEqualTo(ActionProgress.Applied)
+        branch.discard { error("nothing is prepared on this phone") }
+    }
 }

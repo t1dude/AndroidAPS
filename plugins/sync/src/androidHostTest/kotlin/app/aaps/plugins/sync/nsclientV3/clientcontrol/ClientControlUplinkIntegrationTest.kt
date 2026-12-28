@@ -5,6 +5,7 @@ import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.interfaces.bolus.MasterActionExecutor
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.nsclient.NSClientRepository
@@ -55,6 +56,7 @@ import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -215,6 +217,7 @@ class ClientControlUplinkIntegrationTest {
                 bolusProgressData,
                 aapsLogger,
                 mock<MasterDocVerifier>(),
+                mock<WatchCommandLink>(),
                 clientScope
             )
         preferencesClientPublisher = PreferencesClientPublisher(clientPrefs, clientControlRoundTrip, clientConfig, rh, aapsLogger)
@@ -224,7 +227,7 @@ class ClientControlUplinkIntegrationTest {
         masterReceiver = ClientControlReceiver(
             masterAuthorizedRepository, { nsClientV3Plugin }, nsClientRepository, sceneAutomationApi,
             offerPublisher, masterPrefs, dateUtil, uel, runningConfigurationPublisher, persistenceLayer, masterActionExecutor, { alerts }, masterConfig, bolusProgressData, commandQueue, rh, aapsLogger,
-            masterScope, clientTokens, mock<MasterSigningKey>(), mock()
+            masterScope, clientTokens, mock<MasterSigningKey>(), mock(), mock<PumpOwnership> { on { mayCommandPump } doReturn true }
         )
         clientKeyExchange = ClientKeyExchange(clientPairingRepository, { clientControlRoundTrip }, clientPrefs, nsClientRepository, aapsLogger)
             .also { it.tokenWorks = { _, _ -> true } }

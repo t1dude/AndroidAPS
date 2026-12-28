@@ -4,6 +4,7 @@ import app.aaps.core.data.model.ActiveSceneState
 import app.aaps.core.data.model.Scene
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.profile.ProfileRepository
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.bus.RxBus
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -71,7 +73,7 @@ internal class SceneListViewModelTest {
         whenever(rxBus.toFlow(EventRefreshOverview::class)).thenReturn(emptyFlow())
         sut = SceneListViewModel(
             sceneRepository, activeSceneManager, persistenceLayer, profileRepository, rh, rxBus,
-            dateUtil, config, sceneActions, sceneChainTargetResolver, nsClient, mock()
+            dateUtil, config, sceneActions, sceneChainTargetResolver, nsClient, mock(), mock<PumpOwnership> { on { mayCommandPump } doReturn true }
         )
     }
 

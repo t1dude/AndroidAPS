@@ -17,6 +17,7 @@ import app.aaps.core.interfaces.bolus.requiredRole
 import app.aaps.core.interfaces.clientcontrol.FailureReason
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.logging.UserEntryLogger
@@ -27,8 +28,8 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.scenes.SceneAutomationApi
-import app.aaps.core.interfaces.scenes.SceneChange
 import app.aaps.core.interfaces.scenes.SceneAutomationResult
+import app.aaps.core.interfaces.scenes.SceneChange
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.LongComposedKey
@@ -58,11 +59,16 @@ import app.aaps.core.nssdk.localmodel.clientcontrol.SignedEnvelope
 import app.aaps.core.nssdk.localmodel.clientcontrol.WizardDetailDto
 import app.aaps.core.nssdk.utils.ClientControlCrypto
 import app.aaps.core.nssdk.utils.ClientControlKeyExchangeCrypto
+import app.aaps.core.ui.CoreUiStrings
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
 import app.aaps.plugins.sync.nsclientV3.services.RunningConfigurationPublisher
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -73,10 +79,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.concurrent.Volatile
-import kotlin.concurrent.atomics.AtomicBoolean
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * Master-side receiver for inbound client-control envelopes.
@@ -136,7 +138,8 @@ class ClientControlReceiver(
     private val appScope: CoroutineScope,
     private val clientTokens: ClientTokens,
     private val masterSigningKey: MasterSigningKey,
-    private val eatReminder: EatReminder
+    private val eatReminder: EatReminder,
+    private val pumpOwnership: PumpOwnership
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -402,6 +405,13 @@ class ClientControlReceiver(
             nsClientRepository.addLog("◄ CLIENTCTL", "role ${entry.clientRole} does not allow ${envelope.type} from ${entry.name}")
             aapsLogger.warn(LTag.NSCLIENT, "ClientControl: $identifier rejected — ${entry.clientRole} needs $requiredRole")
             if (envelope.wantsAck) writeAck(client, secret, envelope.clientId, envelope.counter, AckPhase.Done, AckStatus.Failed, FailureReason.NotAllowedForRole.name, null, now)
+            return
+        }
+        // AAPS on watch: this phone does not have the pump, and a client's command is not passed on to the watch
+        if (!pumpOwnership.mayCommandPump && message != null && message !is ClientControlMessage.Hello && message !is ClientControlMessage.Ping && message !is ClientControlMessage.DismissAlarm && message !is ClientControlMessage.AlertSilence) {
+            authorizedRepository.bumpLastSeen(entry.clientId, envelope.counter, now)
+            nsClientRepository.addLog("◄ CLIENTCTL", "${envelope.type} from ${entry.name} refused: the watch has the pump")
+            if (envelope.wantsAck) writeAck(client, secret, envelope.clientId, envelope.counter, AckPhase.Done, AckStatus.Failed, FailureReason.ExecutionFailed.name, rh.gs(CoreUiStrings.loop_pump_on_other_device), now)
             return
         }
         // Hello is the pairing handshake, not a user action — no ACK round-trip. Its handling
@@ -751,15 +761,6 @@ class ClientControlReceiver(
         return if (isFailure) AckOutcome(AckStatus.Failed, result.failureReason().name) else AckOutcome(AckStatus.Ok, null)
     }
 
-    /** Map a failed [SceneAutomationResult] to a localizable [FailureReason] code for the client's ack. */
-    private fun SceneAutomationResult.failureReason(): FailureReason = when (this) {
-        SceneAutomationResult.SceneNotFound     -> FailureReason.SceneNotFound
-        SceneAutomationResult.SceneDisabled     -> FailureReason.SceneDisabled
-        is SceneAutomationResult.ChainCompleted -> FailureReason.PartialFailure
-        is SceneAutomationResult.Failed,
-        SceneAutomationResult.Success           -> FailureReason.ExecutionFailed
-    }
-
     /**
      * Client asked to PREPARE a QuickWizard bolus: compute + constraint-cap the dose on the master's OWN live
      * state, park it, and return the preview (the master's color-coded confirmation lines + advisor flags) in
@@ -869,13 +870,7 @@ class ClientControlReceiver(
      */
     private suspend fun onVerifiedWizardPrepare(entry: AuthorizedClient, envelope: SignedEnvelope, message: ClientControlMessage.WizardPrepare, now: Long): AckOutcome {
         authorizedRepository.bumpLastSeen(entry.clientId, envelope.counter, now)
-        val inputs = MasterActionExecutor.WizardInputs(
-            bg = message.bg, carbs = message.carbs, percentage = message.percentage, directCorrection = message.directCorrection,
-            carbTime = message.carbTime, useBg = message.useBg, useCob = message.useCob, useIob = message.useIob,
-            useTt = message.useTt, useTrend = message.useTrend, alarm = message.alarm, notes = message.notes,
-            eCarbsGrams = message.eCarbsGrams, eCarbsDelayMinutes = message.eCarbsDelayMinutes, eCarbsDurationHours = message.eCarbsDurationHours,
-            profileName = message.profileName, source = Sources.NSClient
-        )
+        val inputs = message.toInputs(Sources.NSClient)
         return when (val result = masterActionExecutor.prepareWizard(inputs, entry.caller)) {
             is MasterActionExecutor.PrepareResult.Error   -> {
                 nsClientRepository.addLog("◄ CLIENTCTL", "wizard.prepare from ${entry.name}: ${result.message}")
@@ -1127,7 +1122,7 @@ class ClientControlReceiver(
     private data class AckOutcome(val status: AckStatus, val reason: String?, val payload: String? = null)
 }
 
-private fun EventData.WizardDetail.toDto() = WizardDetailDto(
+internal fun EventData.WizardDetail.toDto() = WizardDetailDto(
     totalInsulin = totalInsulin,
     unclampedInsulin = unclampedInsulin,
     carbs = carbs,
@@ -1151,4 +1146,21 @@ private fun EventData.WizardDetail.toDto() = WizardDetailDto(
     alarm = alarm,
     maxBolus = maxBolus,
     bolusStep = bolusStep,
+)
+
+/** Map a failed [SceneAutomationResult] to a localizable [FailureReason] code for the client's ack. */
+internal fun SceneAutomationResult.failureReason(): FailureReason = when (this) {
+    SceneAutomationResult.SceneNotFound     -> FailureReason.SceneNotFound
+    SceneAutomationResult.SceneDisabled     -> FailureReason.SceneDisabled
+    is SceneAutomationResult.ChainCompleted -> FailureReason.PartialFailure
+    is SceneAutomationResult.Failed,
+    SceneAutomationResult.Success           -> FailureReason.ExecutionFailed
+}
+
+internal fun ClientControlMessage.WizardPrepare.toInputs(source: Sources) = MasterActionExecutor.WizardInputs(
+    bg = bg, carbs = carbs, percentage = percentage, directCorrection = directCorrection,
+    carbTime = carbTime, useBg = useBg, useCob = useCob, useIob = useIob,
+    useTt = useTt, useTrend = useTrend, alarm = alarm, notes = notes,
+    eCarbsGrams = eCarbsGrams, eCarbsDelayMinutes = eCarbsDelayMinutes, eCarbsDurationHours = eCarbsDurationHours,
+    profileName = profileName, source = source
 )

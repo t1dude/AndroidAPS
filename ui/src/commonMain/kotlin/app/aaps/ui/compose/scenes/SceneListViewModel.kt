@@ -12,6 +12,7 @@ import app.aaps.core.interfaces.clientcontrol.ActionProgress
 import app.aaps.core.interfaces.clientcontrol.isNotDeliveryError
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.profile.ProfileRepository
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.rx.bus.RxBus
@@ -67,7 +68,8 @@ class SceneListViewModel(
     private val sceneActions: SceneActions,
     private val sceneChainTargetResolver: SceneChainResolver,
     private val nsClient: NsClient,
-    private val preferences: Preferences
+    private val preferences: Preferences,
+    private val pumpOwnership: PumpOwnership
 ) : ViewModel() {
 
     /** All defined scenes. */
@@ -269,7 +271,7 @@ class SceneListViewModel(
             // the runtime-aware check (don't offer chain when loop suspended / pump down /
             // profile cleared); on AAPSClient we use the catalog-only check (local runtime
             // state doesn't reflect master) and rely on master's TOCTOU re-check at receipt.
-            val chainTarget = if (config.AAPSCLIENT) sceneChainTargetResolver.resolveCatalogChainTarget(activeState.scene)
+            val chainTarget = if (config.AAPSCLIENT || !pumpOwnership.mayCommandPump) sceneChainTargetResolver.resolveCatalogChainTarget(activeState.scene)
             else sceneChainTargetResolver.resolveRunnableChainTarget(activeState.scene)
             _dialogState.value = DialogState.ConfirmDeactivation(
                 sceneName = activeState.scene.name,

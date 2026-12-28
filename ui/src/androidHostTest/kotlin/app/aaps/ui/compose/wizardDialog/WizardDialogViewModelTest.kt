@@ -11,6 +11,7 @@ import app.aaps.core.interfaces.bolus.WizardExecutor
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.insulin.ConcentrationHelper
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -106,7 +107,7 @@ internal class WizardDialogViewModelTest {
             SavedStateHandle(), bolusWizardProvider, constraintChecker, profileFunction, profileUtil,
             profileRepository, activePlugin, ch, iobCobCalculator, persistenceLayer, preferences, config,
             rh, dateUtil, decimalFormatter, aapsLogger, runningModeGuard, automation, wizardExecutor, rxBus,
-            CoroutineScope(UnconfinedTestDispatcher()), commandQueue
+            CoroutineScope(UnconfinedTestDispatcher()), commandQueue, mock<PumpOwnership> { on { mayCommandPump } doReturn true }
         )
     }
 

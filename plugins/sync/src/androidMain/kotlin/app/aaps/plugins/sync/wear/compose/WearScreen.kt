@@ -87,6 +87,7 @@ import app.aaps.core.ui.compose.dialogs.OkDialog
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.plugins.sync.R
 import app.aaps.plugins.sync.SyncStrings
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun WearScreen(
@@ -97,12 +98,20 @@ internal fun WearScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val loanState by viewModel.loanState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = LocalSnackbarHostState.current
 
     LaunchedEffect(Unit) {
         viewModel.toastEvent.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            viewModel.updateLoanClock()
+            delay(LOAN_CLOCK_STEP_MS)
         }
     }
 
@@ -200,12 +209,23 @@ internal fun WearScreen(
                     },
                     onSelectPushedWatchface = { viewModel.selectPushedWatchface(it) },
                     onDismissCustomWatchfaceNotShown = { viewModel.dismissCustomWatchfaceNotShown() },
-                    modifier = modifier
+                    modifier = modifier,
+                    loanCard = {
+                        WatchLoanCard(
+                            loan = loanState,
+                            onStart = viewModel::startLoan,
+                            onEnd = viewModel::endLoan,
+                            onTakeBack = viewModel::takeBackPump,
+                            onDismissAudit = viewModel::dismissLoanAudit
+                        )
+                    }
                 )
             }
         }
     }
 }
+
+private const val LOAN_CLOCK_STEP_MS = 30_000L
 
 private enum class SubScreen { MAIN, INFOS, IMPORT_LIST }
 
@@ -224,7 +244,8 @@ internal fun WearMainContent(
     onMoreWatchfaces: () -> Unit,
     onSelectPushedWatchface: (String) -> Unit,
     onDismissCustomWatchfaceNotShown: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    loanCard: @Composable () -> Unit = {}
 ) {
     // The face the wearer tapped, waiting for their confirmation; null while no dialog is open.
     // Confirmed first because the watch replaces its installed face at once.
@@ -300,6 +321,8 @@ internal fun WearMainContent(
                 )
             }
         }
+
+        loanCard()
 
         // Pushed Watchface Card: only on a watch that reported Watch Face Push (Wear OS 6+). Below
         // that the pushed faces cannot exist, and a choice that does nothing would only mislead.

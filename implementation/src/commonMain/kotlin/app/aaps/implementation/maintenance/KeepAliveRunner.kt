@@ -7,6 +7,7 @@ import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.awaitInitialized
 import app.aaps.core.interfaces.dst.DstHelper
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.insulin.ConcentrationHelper
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -26,10 +27,10 @@ import app.aaps.core.ui.CoreUiStrings
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import kotlinx.coroutines.sync.Mutex
 import kotlin.concurrent.Volatile
 import kotlin.math.abs
 import kotlin.time.Duration
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * The checks the app makes every 5 minutes, on every platform:
@@ -60,7 +61,8 @@ class KeepAliveRunner(
     private val periodicMaintenance: PeriodicMaintenance,
     private val rh: TextResolver,
     private val dstHelper: DstHelper,
-    private val ch: ConcentrationHelper
+    private val ch: ConcentrationHelper,
+    private val pumpOwnership: PumpOwnership
 ) {
 
     /** One pass at a time, also when two wake-ups come together. */
@@ -105,10 +107,14 @@ class KeepAliveRunner(
 
             dstHelper.dstCheck()
             periodicMaintenance.runOnce()
-            checkPump()
-            // Retries a missing zero TBR while the pump is disconnected - nothing else does, as the loop is paused
-            loop.verifyZeroDelivery()
-            checkAPS()
+            // Not while the watch has the pump (AAPS on watch): this phone does not talk to it, so its last contact
+            // says nothing, and the watch does these checks
+            if (pumpOwnership.mayCommandPump) {
+                checkPump()
+                // Retries a missing zero TBR while the pump is disconnected - nothing else does, as the loop is paused
+                loop.verifyZeroDelivery()
+                checkAPS()
+            }
             return WorkOutcome.Success
         } finally {
             passLock.unlock()

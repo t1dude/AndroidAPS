@@ -343,4 +343,45 @@
     <string name="permission_sms_title">SMS</string>
     <string name="permission_sms_description">Application needs SMS permission for remote control via text messages</string>
 
+    <!-- AAPS on watch -->
+    <string name="loan_title">AAPS on watch</string>
+    <string name="loan_start">Start AAPS on watch</string>
+    <string name="loan_end">End AAPS on watch</string>
+    <string name="loan_take_back">Take back pump</string>
+    <string name="loan_start_confirm">The watch takes the pump and the loop from this phone, after its own checks. The watch needs its own direct connection to the sensor.\n\nWhile the watch has the pump, this phone sends your bolus, carbs, temp target and scene commands to the watch. This works only when the watch is in reach. Commands by SMS and from AAPSClient do not work. Changes to settings or profiles on this phone do not reach the watch.\n\nKeep the watch charged and keep this phone close when you can.</string>
+    <string name="loan_end_confirm">The watch gives the pump back to this phone, and this phone loops again. Keep the watch, the phone and the pump close to each other.</string>
+    <string name="loan_take_back_confirm">Only do this if the watch is off, lost or does not answer. If the watch works, use End AAPS on watch: its records then come back first.\n\nIf records of the watch are missing, IOB on this phone can be too low. AAPS compares the insulin the pump gave with the records it has. Check IOB before you give insulin.</string>
+    <string name="loan_phone_in_control">This phone has the pump.</string>
+    <string name="loan_watch_in_control">The watch has the pump and loops.</string>
+    <string name="loan_starting">The pump goes to the watch…</string>
+    <string name="loan_taking_back">The pump comes back to this phone…</string>
+    <string name="loan_unknown">AAPS can not tell if the watch has the pump. This phone sends no commands to the pump until you take it back.</string>
+    <string name="loan_waiting">Waiting for the watch…</string>
+    <string name="loan_not_started" comment="%1$s=the reason, a whole sentence. Example: Not started. The watch did not answer.">Not started. %1$s</string>
+    <string name="loan_not_ended" comment="%1$s=the reason, a whole sentence. Example: Not ended. The watch did not answer.">Not ended. %1$s</string>
+    <string name="loan_no_update_yet" comment="%1$d=minutes">No update from the watch yet. The watch got the pump %1$d min ago.</string>
+    <string name="loan_last_loop" comment="%1$d=minutes">Last loop: %1$d min ago</string>
+    <string name="loan_no_loop_yet">The watch did not loop yet.</string>
+    <string name="loan_watch_battery" comment="%1$d=percent">Watch battery: %1$d%%</string>
+    <string name="loan_last_update" comment="%1$d=minutes">Last update from the watch: %1$d min ago</string>
+    <string name="loan_audit_booked" comment="%1$s=insulin with unit, for example 0.80 U">The pump gave %1$s more than the records of the watch show. It is booked as a bolus, so IOB counts it.</string>
+    <string name="loan_audit_counter_down">The pump reported less insulin than before. AAPS could not check the records of the watch, and booked nothing. IOB can be wrong. Check the pump history.</string>
+    <string name="loan_audit_no_counter">The pump did not report how much insulin it gave. AAPS could not check the records of the watch, and booked nothing. IOB can be wrong. Check the pump history.</string>
+    <string name="loan_refusal_busy">AAPS on watch is busy with another step.</string>
+    <string name="loan_refusal_pump_not_supported">This pump can not go to the watch.</string>
+    <string name="loan_refusal_pump_not_running">The pump is not running.</string>
+    <string name="loan_refusal_pump_busy">The pump is busy, or a bolus runs.</string>
+    <string name="loan_refusal_delivery_uncertain">AAPS can not tell if the last command reached the pump.</string>
+    <string name="loan_refusal_loop_not_closed">The loop must run as closed loop or LGS.</string>
+    <string name="loan_refusal_no_profile">No profile is active.</string>
+    <string name="loan_refusal_version_mismatch">The phone and the watch have different AAPS versions.</string>
+    <string name="loan_refusal_clock_off">The clocks of the phone and the watch differ.</string>
+    <string name="loan_refusal_time_zone_differs">The phone and the watch are in different time zones.</string>
+    <string name="loan_refusal_watch_battery_low">The battery of the watch is too low.</string>
+    <string name="loan_refusal_watch_no_glucose">The watch has no fresh reading of its own from the sensor.</string>
+    <string name="loan_refusal_watch_notifications_off">Notifications of AAPS are off on the watch.</string>
+    <string name="loan_refusal_watch_battery_restricted">The watch can put AAPS to sleep. Allow AAPS to run in the background on the watch.</string>
+    <string name="loan_refusal_did_not_arrive">The pump did not reach the watch.</string>
+    <string name="loan_refusal_release_failed">The pump could not be handed over.</string>
+    <string name="loan_refusal_no_answer">The watch did not answer.</string>
 </resources>

@@ -332,8 +332,10 @@ class ActiveSceneManager(
      * Still returns null rather than throwing on anything unreadable. Losing the record means a scene
      * that was running is never reverted, which is worth a log line, but it is not worth failing here.
      */
-    private fun loadActiveState(): ActiveSceneState? {
-        val raw = preferences.get(StringNonKey.ActiveScene)
+    private fun loadActiveState(): ActiveSceneState? = readActiveState(preferences.get(StringNonKey.ActiveScene))
+
+    /** The scene in [raw], which another device wrote as [persistActiveState] does (AAPS on watch). */
+    fun readActiveState(raw: String): ActiveSceneState? {
         if (raw.isEmpty()) return null
         return try {
             val json = Json.parseToJsonElement(raw).jsonObject

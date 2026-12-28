@@ -1,5 +1,7 @@
 package app.aaps.implementation.receivers
 
+import org.mockito.kotlin.doReturn
+import app.aaps.core.interfaces.handover.PumpOwnership
 import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
@@ -88,7 +90,8 @@ class KeepAliveWorkerTest : TestBaseWithProfile() {
             periodicMaintenance = PeriodicMaintenance(aapsLogger, localAlertUtils, persistenceLayer, maintenance, preferences, dateUtil),
             rh = baseText,
             dstHelper = dstHelper,
-            ch = ch
+            ch = ch,
+            pumpOwnership = mock<PumpOwnership> { on { mayCommandPump } doReturn true }
         )
         worker = KeepAliveWorker(
             context = context,

@@ -21,6 +21,7 @@ import app.aaps.core.interfaces.bolus.MasterActionExecutor
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.ConfigBuilder
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -140,7 +141,8 @@ class SmsCommunicatorPlugin(
     // automation's ActionFactory needs SmsCommunicator, which is this plugin. Nothing here touches the
     // executor while the graph is being built - it is only used once a command arrives.
     private val masterActionExecutorProvider: () -> MasterActionExecutor,
-    val repository: SmsCommunicatorRepository
+    val repository: SmsCommunicatorRepository,
+    private val pumpOwnership: PumpOwnership
 ) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.SYNC)
@@ -309,6 +311,14 @@ class SmsCommunicatorPlugin(
             else Constants.REMOTE_BOLUS_MIN_DISTANCE
 
         if (divided.isNotEmpty() && isCommand(divided[0].uppercase(Locale.getDefault()), receivedSms.phoneNumber)) {
+            // The watch has the pump and loops: a command here would change this phone only. A code that confirms an
+            // earlier command is refused as well.
+            if (!pumpOwnership.mayCommandPump && !readsOnly(divided)) {
+                messageToConfirm = null
+                sendSMS(Sms(receivedSms.phoneNumber, rh.gs(CoreUiStrings.loop_pump_on_other_device)))
+                notifyMessagesChanged()
+                return
+            }
             when (divided[0].uppercase(Locale.getDefault())) {
                 "BG"       ->
                     if (divided.size == 1) processBG(receivedSms)
@@ -389,6 +399,12 @@ class SmsCommunicatorPlugin(
             }
         }
         notifyMessagesChanged()
+    }
+
+    private fun readsOnly(divided: Array<String>): Boolean = when (divided[0].uppercase(Locale.getDefault())) {
+        "BG", "HELP" -> true
+        "PUMP"       -> divided.size == 1
+        else         -> false
     }
 
     private suspend fun processBG(receivedSms: Sms) {

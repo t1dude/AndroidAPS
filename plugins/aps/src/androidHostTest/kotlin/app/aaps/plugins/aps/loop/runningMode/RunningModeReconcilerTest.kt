@@ -9,6 +9,7 @@ import app.aaps.core.interfaces.alerts.Alert
 import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.interfaces.alerts.CoreAlert
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.ui.UiInteraction
@@ -37,6 +38,8 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import kotlin.reflect.KClass
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
 
 class RunningModeReconcilerTest : TestBaseWithProfile() {
 
@@ -69,7 +72,8 @@ class RunningModeReconcilerTest : TestBaseWithProfile() {
             rxBus = rxBus,
             rh = rh,
             alerts = { alerts },
-            appScope = testScope
+            appScope = testScope,
+            pumpOwnership = mock<PumpOwnership> { on { mayCommandPump } doReturn true }
         )
     }
 

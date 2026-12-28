@@ -12,6 +12,7 @@ import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.InitProgress
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.dst.DstHelper
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.maintenance.Maintenance
 import app.aaps.core.interfaces.pump.PumpRate
 import app.aaps.core.interfaces.pump.PumpWithConcentration
@@ -41,6 +42,7 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import kotlin.time.Duration.Companion.minutes
+import org.mockito.kotlin.doReturn
 
 /**
  * The keep-alive checks, as every platform runs them. `KeepAliveWorkerTest` covers what only Android has: the
@@ -88,7 +90,8 @@ class KeepAliveRunnerTest : TestBaseWithProfile() {
             // Real English, so the reason given to the queue is checked as the user sees it.
             rh = baseText,
             dstHelper = dstHelper,
-            ch = ch
+            ch = ch,
+            pumpOwnership = mock<PumpOwnership> { on { mayCommandPump } doReturn true }
         )
 
     // ---- runOnce: gating and order ----------------------------------------------------------------

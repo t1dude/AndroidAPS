@@ -229,7 +229,7 @@ fun AapsAppRoot(
                         onStop = {
                             // A client does not own the pump: ask the master to abort and show the press
                             // locally. Only a master talks to its own queue.
-                            if (config.AAPSCLIENT) {
+                            if (config.AAPSCLIENT || clientControlActionDispatcher.watchHasPump) {
                                 clientControlActionDispatcher.stopBolus()
                                 bolusProgressData.stopPressed()
                             } else {

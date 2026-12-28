@@ -43,6 +43,15 @@
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
             </intent-filter>
             <intent-filter>
+                <!-- AAPS on watch: starts the app when the watch sends its records or gives the pump back -->
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+
+                <data
+                    android:host="*"
+                    android:pathPrefix="/aaps_loan"
+                    android:scheme="wear" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="com.google.android.gms.wearable.CAPABILITY_CHANGED" />
                 <data
                     android:host="*"

@@ -8,6 +8,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.aaps.core.interfaces.InterfacesStrings
+import app.aaps.core.interfaces.handover.LoanRefusal
+import app.aaps.core.interfaces.handover.PhoneLoan
+import app.aaps.core.interfaces.handover.PhoneLoanState
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.maintenance.FileListProvider
@@ -41,6 +45,8 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -128,16 +134,25 @@ class WearViewModel(
     private val preferences: Preferences,
     private val versionCheckerUtils: VersionCheckerUtils,
     private val fileListProvider: FileListProvider,
-    private val aapsLogger: AAPSLogger
+    private val aapsLogger: AAPSLogger,
+    private val phoneLoan: PhoneLoan,
+    private val pumpOwnership: PumpOwnership
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(WearUiState())
     val uiState: StateFlow<WearUiState> = _uiState.asStateFlow()
 
+    private val _loanState = MutableStateFlow(WatchLoanUiState())
+    val loanState: StateFlow<WatchLoanUiState> = _loanState.asStateFlow()
+
+    /** Shows that the watch does not answer when nothing comes back after a tap on Start or End. */
+    private var answerTimer: Job? = null
+
     private val _toastEvent = MutableSharedFlow<String>()
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
 
     init {
+        followLoan()
         viewModelScope.launch {
             wearPlugin.connectedDevice.collect { device ->
                 _uiState.update {
@@ -187,6 +202,51 @@ class WearViewModel(
             }
         }
     }
+
+    private fun followLoan() {
+        viewModelScope.launch {
+            phoneLoan.state.collect { state ->
+                answerTimer?.cancel()
+                val unknown = state is PhoneLoanState.Home && !pumpOwnership.mayCommandPump
+                val canStart = state is PhoneLoanState.Home && !unknown && phoneLoan.startRefusal() != LoanRefusal.PUMP_NOT_SUPPORTED
+                _loanState.update { it.copy(state = state, unknown = unknown, canStart = canStart, waiting = false, refusal = null) }
+            }
+        }
+        viewModelScope.launch { phoneLoan.watchStatus.collect { status -> _loanState.update { it.copy(status = status) } } }
+        viewModelScope.launch { phoneLoan.auditNotice.collect { audit -> _loanState.update { it.copy(audit = audit) } } }
+        viewModelScope.launch { phoneLoan.refusals.collect { showRefusal(it) } }
+    }
+
+    /** For the "min ago" texts, while the screen is open. */
+    fun updateLoanClock() = _loanState.update { it.copy(now = dateUtil.now()) }
+
+    private fun showRefusal(refusal: LoanRefusal) {
+        answerTimer?.cancel()
+        _loanState.update { it.copy(waiting = false, refusal = refusal) }
+    }
+
+    private fun waitForAnswer() {
+        _loanState.update { it.copy(waiting = true, refusal = null) }
+        answerTimer?.cancel()
+        answerTimer = viewModelScope.launch {
+            delay(ANSWER_MS)
+            showRefusal(LoanRefusal.PHONE_DID_NOT_ANSWER)
+        }
+    }
+
+    fun startLoan() {
+        waitForAnswer()
+        phoneLoan.startOnWatch()
+    }
+
+    fun endLoan() {
+        waitForAnswer()
+        phoneLoan.endOnWatch()
+    }
+
+    fun takeBackPump() = phoneLoan.takeBack()
+
+    fun dismissLoanAudit() = phoneLoan.dismissAuditNotice()
 
     fun requestCustomWatchface() {
         if (wearPlugin.savedCustomWatchface.value == null) {
@@ -355,5 +415,10 @@ class WearViewModel(
 
     fun hideImportList() {
         _uiState.update { it.copy(showImportList = false, importItems = emptyList()) }
+    }
+
+    private companion object {
+
+        const val ANSWER_MS = 30_000L
     }
 }

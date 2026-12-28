@@ -4,6 +4,7 @@ import app.aaps.core.data.model.RM
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.constraints.Constraint
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.location.LocationServiceController
 import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.plugin.PluginBase
@@ -109,7 +110,7 @@ class AutomationRuntimeProcessingTest : TestBaseWithProfile() {
         runtime = AutomationRuntime(
             mock<LocationPermissions>(), eventFactory, aapsLogger, text, preferences, loop, rxBus, constraintChecker,
             config, locationServiceController, dateUtil, activePlugin, actionFactory, triggerFactory, triggerDeps, receiverStatusStore,
-            uel, profileRepository, sceneApi, mock()
+            uel, profileRepository, sceneApi, mock(), mock<PumpOwnership> { on { mayCommandPump } doReturn true }
         )
     }
 

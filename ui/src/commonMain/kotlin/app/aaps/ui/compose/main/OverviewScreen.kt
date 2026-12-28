@@ -266,7 +266,7 @@ fun OverviewScreen(
         queueStatusText = pumpQueueStatus,
         isPumpCommunicating = pumpStatusBanner != null,
         onStopBolus = {
-            if (config.AAPSCLIENT) {
+            if (config.AAPSCLIENT || clientControlActionDispatcher.watchHasPump) {
                 clientControlActionDispatcher.stopBolus()
                 bolusProgressData.stopPressed()
             } else {

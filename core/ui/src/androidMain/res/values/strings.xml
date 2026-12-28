@@ -962,6 +962,7 @@
     <string name="export_cloud_failed">Cloud export FAILED!</string>
     <string name="csv_exported">User entries exported</string>
     <string name="csv_export_failed">User entries export FAILED!</string>
+    <string name="logs_collecting">Collecting logs. With a watch this can take a few minutes. Keep AAPS open.</string>
     <string name="logs_sent">Logs sent via email</string>
     <string name="logs_send_failed">Failed to send logs</string>
     <string name="cloud_directory">Cloud Directory</string>

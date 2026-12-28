@@ -31,6 +31,7 @@ import app.aaps.wear.wearStepCount.StepCountListener
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
+import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Node
@@ -62,6 +63,7 @@ class DataLayerListenerServiceWear : WearableListenerService() {
     private val dataClient by lazy { Wearable.getDataClient(this) }
     private val messageClient by lazy { Wearable.getMessageClient(this) }
     private val capabilityClient by lazy { Wearable.getCapabilityClient(this) }
+    private val channelClient by lazy { Wearable.getChannelClient(this) }
     //private val nodeClient by lazy { Wearable.getNodeClient(this) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -151,6 +153,24 @@ class DataLayerListenerServiceWear : WearableListenerService() {
                 // Use this sender
                 transcriptionNodeId = messageEvent.sourceNodeId
                 aapsLogger.debug(LTag.WEAR, "Updated node: $transcriptionNodeId")
+            }
+        }
+    }
+
+    /** The phone asks for the log files of the watch, for its log export. */
+    override fun onChannelOpened(channel: ChannelClient.Channel) {
+        super.onChannelOpened(channel)
+        val amount = WatchLogSender.requestedFiles(channel.path) ?: return
+        scope.launch(Dispatchers.IO) {
+            try {
+                val files = WatchLogSender.logDirectory()?.let { WatchLogSender.newestLogs(it, amount) }.orEmpty()
+                aapsLogger.info(LTag.WEAR, "The phone asks for logs: ${files.size} files, ${files.sumOf { it.length() }} bytes")
+                WatchLogSender.write(files, channelClient.getOutputStream(channel).await())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                aapsLogger.error(LTag.WEAR, "The logs could not be sent to the phone", e)
+                channelClient.close(channel)
             }
         }
     }

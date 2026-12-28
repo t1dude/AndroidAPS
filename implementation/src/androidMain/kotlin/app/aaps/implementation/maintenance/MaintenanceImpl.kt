@@ -10,8 +10,10 @@ import app.aaps.core.interfaces.logging.LoggerUtils
 import app.aaps.core.interfaces.maintenance.ExportResult
 import app.aaps.core.interfaces.maintenance.FileListProvider
 import app.aaps.core.interfaces.maintenance.Maintenance
+import app.aaps.core.interfaces.maintenance.WatchLogs
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.sync.NsClient
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.StringKey
@@ -43,17 +45,20 @@ class MaintenanceImpl(
     private val nsClient: NsClient,
     private val aapsLogger: AAPSLogger,
     private val config: Config,
+    private val dateUtil: DateUtil,
     private val fileListProvider: FileListProvider,
     private val loggerUtils: LoggerUtils,
-    private val cloudStorageManager: CloudStorageManager
+    private val cloudStorageManager: CloudStorageManager,
+    private val watchLogs: WatchLogs
 ) : Maintenance {
 
     override suspend fun executeSendLogs(): ExportResult {
         val amount = preferences.get(IntKey.MaintenanceLogsAmount)
         val logs = getLogFiles(amount)
+        val fromWatch = watchLogs.fetch(watchLogFile.path, amount)
         val zipFile = fileListProvider.ensureTempDirExists()?.createFile("application/zip", constructName())
             ?: return ExportResult(localSuccess = false)
-        val zip = zipLogs(zipFile, logs)
+        val zip = zipLogs(zipFile, logs + listOf(watchLogFile).filter { it.exists() })
 
         val logEmail = preferences.get(BooleanNonKey.ExportLogEmailEnabled)
         val logCloud = preferences.get(BooleanNonKey.ExportLogCloudEnabled)
@@ -66,7 +71,7 @@ class MaintenanceImpl(
         if (logEmail || !cloudEnabled) {
             emailSuccess = try {
                 val recipient = preferences.get(StringKey.MaintenanceEmail)
-                val emailIntent = sendMail(zip.uri, recipient, "Log Export")
+                val emailIntent = sendMail(zip.uri, recipient, "Log Export", watchLogText(fromWatch))
                 context.startActivity(emailIntent)
                 true
             } catch (e: Exception) {
@@ -82,8 +87,21 @@ class MaintenanceImpl(
         return ExportResult(localSuccess = emailSuccess, cloudSuccess = cloudSuccess)
     }
 
+    /** The last logs that came from the watch. Not named as the phone's own logs, which are found by their name. */
+    private val watchLogFile: File get() = File(loggerUtils.logDirectory, WATCH_LOG_FILE)
+
+    internal fun watchLogText(fromWatch: WatchLogs.Result): String {
+        val older = if (watchLogFile.exists()) "older logs of ${dateUtil.dateAndTimeString(watchLogFile.lastModified())}" else "none"
+        return when (fromWatch) {
+            WatchLogs.Result.RECEIVED -> "included"
+            WatchLogs.Result.NO_WATCH -> "$older (no watch in reach)"
+            WatchLogs.Result.FAILED   -> "$older (the watch did not send its logs)"
+        }
+    }
+
     override fun deleteLogs(keep: Int) {
         val logDir = File(loggerUtils.logDirectory)
+        watchLogFile.delete()
         val files = logDir.listFiles { _: File?, name: String ->
             (name.startsWith("AndroidAPS") && name.endsWith(".zip"))
         }
@@ -184,7 +202,7 @@ class MaintenanceImpl(
     }
 
     @Suppress("SameParameterValue")
-    private fun sendMail(attachmentUri: Uri, recipient: String, subject: String): Intent {
+    private fun sendMail(attachmentUri: Uri, recipient: String, subject: String, watchLog: String): Intent {
         val builder = StringBuilder()
         builder.append("ADD TIME OF EVENT HERE: " + System.lineSeparator())
         builder.append("ADD ISSUE DESCRIPTION OR GITHUB ISSUE REFERENCE NUMBER: " + System.lineSeparator())
@@ -199,6 +217,7 @@ class MaintenanceImpl(
         builder.append("Remote: " + config.REMOTE + System.lineSeparator())
         builder.append("Flavor: " + config.FLAVOR + config.BUILD_TYPE + System.lineSeparator())
         builder.append(rh.gs(CoreUiStrings.value_with_unit, rh.gs(CoreUiStrings.configbuilder_nightscoutversion_label), nsClient.detectedNsVersion() ?: "UNKNOWN") + System.lineSeparator())
+        builder.append("Watch logs: $watchLog" + System.lineSeparator())
         if (config.isEngineeringMode()) builder.append(rh.gs(CoreUiStrings.engineering_mode_enabled))
         val body = builder.toString()
         aapsLogger.debug("sending email to $recipient with subject $subject")
@@ -210,5 +229,10 @@ class MaintenanceImpl(
         emailIntent.putExtra(Intent.EXTRA_STREAM, attachmentUri)
         emailIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return emailIntent
+    }
+
+    private companion object {
+
+        const val WATCH_LOG_FILE = "WatchLogs.zip"
     }
 }

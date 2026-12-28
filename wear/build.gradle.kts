@@ -236,6 +236,8 @@ dependencies {
     "fullImplementation"(project(":wear:engine"))
     // WearApp configures WorkManager for the engine's workers, in every flavour
     implementation(libs.androidx.work.runtime)
+    implementation(libs.org.slf4j.api)
+    implementation(libs.com.github.tony19.logback.android)
 
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core)

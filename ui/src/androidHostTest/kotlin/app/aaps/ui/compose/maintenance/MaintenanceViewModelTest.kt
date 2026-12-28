@@ -163,7 +163,7 @@ internal class MaintenanceViewModelTest {
         // walked straight past `catch (e: Exception)` and took the app down.
         runEagerly()
         whenever(maintenance.executeSendLogs()).thenAnswer { throw NotImplementedError("no mail composer") }
-        val event = expectEvent()
+        val event = expectEvent { it is MaintenanceEvent.Error }
 
         sut.sendLogs()
 
@@ -214,17 +214,17 @@ internal class MaintenanceViewModelTest {
     private fun runEagerly() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
     /**
-     * Starts listening and returns before the action does anything.
+     * Starts listening for the first [wanted] event and returns before the action does anything.
      *
      * `events` has no replay and no buffer, so an event sent before anybody listens is not kept and
      * not delivered - waiting for the subscription first is what makes the test about the action
      * rather than about who won the race. The timeout is only so a broken action fails as a test
      * instead of hanging the build.
      */
-    private suspend fun CoroutineScope.expectEvent(): Deferred<MaintenanceEvent> {
+    private suspend fun CoroutineScope.expectEvent(wanted: (MaintenanceEvent) -> Boolean = { true }): Deferred<MaintenanceEvent> {
         val listening = CompletableDeferred<Unit>()
         val event = async(Dispatchers.Default) {
-            withTimeout(10_000) { sut.events.onSubscription { listening.complete(Unit) }.first() }
+            withTimeout(10_000) { sut.events.onSubscription { listening.complete(Unit) }.first(wanted) }
         }
         listening.await()
         return event

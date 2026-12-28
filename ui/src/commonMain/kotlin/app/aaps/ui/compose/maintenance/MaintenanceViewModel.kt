@@ -200,6 +200,7 @@ class MaintenanceViewModel(
 
     fun sendLogs() {
         maintenanceAction("sending logs") {
+            _events.emit(MaintenanceEvent.Snackbar(rh.gs(CoreUiStrings.logs_collecting)))
             val result = withContext(aapsIoDispatcher) {
                 maintenance.executeSendLogs()
             }

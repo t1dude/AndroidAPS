@@ -16,6 +16,14 @@
     <string name="loan_cancel">No</string>
     <string name="loan_two_lines" comment="%1$s=first sentence, %2$s=second sentence, each on its own line">%1$s\n%2$s</string>
     <string name="loan_no_pump_fallback">Nobody is looping now. The pump runs the last temp basal (30 minutes at most) and then the scheduled basal.</string>
+    <string name="loan_hand_back_late" comment="AAPS on watch and Take back pump are names in the phone app">The phone did not take the pump yet. Nobody is looping. Keep the phone close. If this stays, open AAPS on watch on the phone and use Take back pump.</string>
+
+    <!-- A bolus the watch gives -->
+    <string name="bolus_units" comment="%1$.2f=insulin in units">%1$.2f U</string>
+    <string name="bolus_running" comment="%1$s=insulin given until now, %2$s=insulin of the whole bolus, both with unit. Example: 0.50 U of 2.00 U">%1$s of %2$s</string>
+    <string name="bolus_given" comment="%1$s=insulin with unit, for example 2.00 U">%1$s given</string>
+    <string name="bolus_stopped" comment="%1$s=insulin given, %2$s=insulin of the whole bolus, both with unit. Example: Bolus stopped. About 0.50 U of 2.00 U given.">Bolus stopped. About %1$s of %2$s given.</string>
+    <string name="bolus_not_confirmed" comment="%1$s=insulin given, %2$s=insulin of the whole bolus, both with unit">Bolus not confirmed. At least %1$s of %2$s given. Check the pump before you give more.</string>
 
     <!-- Status tiles -->
     <string name="loan_tile_loop">Loop</string>

@@ -339,8 +339,9 @@ sealed class EventData : Event() {
     @Serializable
     data class OpenSettings(val timeStamp: Long) : EventData()
 
+    /** [problem]: the bolus ended before all of it was given. [status] then says what is known, and stays on the screen. */
     @Serializable
-    data class BolusProgress(val percent: Int, val status: String) : EventData()
+    data class BolusProgress(val percent: Int, val status: String, val problem: Boolean = false) : EventData()
 
     interface EventDataSet {
 

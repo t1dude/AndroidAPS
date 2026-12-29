@@ -89,6 +89,37 @@ class LoanMachineTest {
     }
 
     @Test
+    fun aHandBackWithARecordMissingIsTakenTooAndChecksTheInsulin() {
+        val decision = PhoneLoanMachine.decide(PhoneLoanState.Lent(5, 0), PhoneLoanEvent.HandBackReceived(5, now, recordsMissing = true))
+        assertEquals(PhoneLoanState.TakingBack(5, now, sessionFromWatch = true, audit = true), decision.state)
+        assertTrue(PhoneLoanEffect.AckHandBack(5) in decision.effects)
+        assertTrue(PhoneLoanEffect.Take(5, sessionFromWatch = true, audit = true) in decision.effects)
+    }
+
+    @Test
+    fun aPumpThatDoesNotComeBackAlertsOnThePhone() {
+        val late = listOf<PhoneLoanEffect>(PhoneLoanEffect.Alert(LoanAlert.HAND_BACK_LATE))
+        val lent = PhoneLoanState.Lent(5, 0)
+        assertEquals(late, PhoneLoanMachine.decide(lent, PhoneLoanEvent.PumpReturnLate(5)).effects)
+        assertEquals(late, PhoneLoanMachine.decide(lent, PhoneLoanEvent.WatchStopped(5, LoanStopReason.HAND_BACK_LATE)).effects)
+        assertEquals(emptyList(), PhoneLoanMachine.decide(lent, PhoneLoanEvent.PumpReturnLate(4)).effects)
+        val taking = PhoneLoanState.TakingBack(5, 0, sessionFromWatch = true, audit = false)
+        assertEquals(listOf<PhoneLoanEffect>(PhoneLoanEffect.Alert(LoanAlert.CANT_REACH_PUMP)), PhoneLoanMachine.decide(taking, PhoneLoanEvent.PumpReturnLate(5)).effects)
+        assertEquals(emptyList(), PhoneLoanMachine.decide(PhoneLoanState.Home(5), PhoneLoanEvent.PumpReturnLate(5)).effects)
+        assertTrue(PhoneLoanEffect.ClearAlert(LoanAlert.HAND_BACK_LATE) in PhoneLoanMachine.decide(lent, PhoneLoanEvent.HandBackReceived(5, now)).effects)
+        assertTrue(PhoneLoanEffect.ClearAlert(LoanAlert.HAND_BACK_LATE) in PhoneLoanMachine.decide(lent, PhoneLoanEvent.TakeBackConfirmed(now)).effects)
+    }
+
+    @Test
+    fun aHandBackThePhoneDoesNotTakeAlertsOnBothDevices() {
+        val returning = WatchLoanState.Returning(5, 0)
+        val decision = WatchLoanMachine.decide(returning, WatchLoanEvent.HandBackLate(5))
+        assertEquals(returning, decision.state)
+        assertEquals(listOf(WatchLoanEffect.AlertHandBackLate, WatchLoanEffect.SendStopped(5, LoanStopReason.HAND_BACK_LATE)), decision.effects)
+        assertEquals(emptyList(), WatchLoanMachine.decide(WatchLoanState.Idle(5), WatchLoanEvent.HandBackLate(5)).effects)
+    }
+
+    @Test
     fun takeBackStartsANewEpochAndTellsTheWatch() {
         val decision = PhoneLoanMachine.decide(PhoneLoanState.Lent(5, 0), PhoneLoanEvent.TakeBackConfirmed(now))
         assertEquals(PhoneLoanState.TakingBack(6, now, sessionFromWatch = false, audit = true), decision.state)
@@ -199,7 +230,7 @@ class LoanMachineTest {
     fun endReleasesBeforeItSendsTheHandBack() {
         val decision = WatchLoanMachine.decide(WatchLoanState.Holding(5, 0), WatchLoanEvent.EndRequested(null, now))
         assertEquals(WatchLoanState.Returning(5, now), decision.state)
-        assertEquals(listOf<WatchLoanEffect>(WatchLoanEffect.ReleaseAndHandBack(5)), decision.effects)
+        assertEquals(listOf(WatchLoanEffect.ArmHandBackLate, WatchLoanEffect.ReleaseAndHandBack(5)), decision.effects)
     }
 
     @Test

@@ -137,6 +137,8 @@
     <string name="loan_no_updates">No updates from the watch for 30 minutes. Check that the watch is looping.</string>
     <string name="loan_watch_stopped">AAPS on watch stopped. Nobody is looping. Take the pump back on this phone, or start again on the watch.</string>
     <string name="loan_cant_reach_pump">This phone can not reach the pump to take it back. Bring the phone close to the pump. Until then nobody is looping: the pump runs the last temp basal (30 minutes at most) and then the scheduled basal.</string>
+    <string name="loan_hand_back_late" comment="AAPS on watch and Take back pump are names in the app">The pump did not come back from the watch yet. It can be that nobody is looping. Keep the watch close to this phone. If the pump does not come back, open AAPS on watch on this phone and use Take back pump.</string>
+    <string name="loan_records_missing">Some records of the watch could not be stored on this phone. IOB and COB can be wrong. Compare the treatments with the pump history before you give insulin.</string>
     <string name="loan_state_unreadable">AAPS can not tell if the watch has the pump. This phone sends no commands to the pump until you take it back.</string>
     <string name="loan_other_controller">The watch used the pump after this phone took it back. The insulin it gave was checked again.</string>
     <string name="loan_audit_booked" comment="%1$s=insulin with unit, for example 0.80 U">The pump gave %1$s more than the records of the watch show. It is booked as a bolus, so IOB counts it.</string>

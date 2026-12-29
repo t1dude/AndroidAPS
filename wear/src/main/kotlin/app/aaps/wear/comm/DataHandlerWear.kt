@@ -399,16 +399,22 @@ class DataHandlerWear(
             )
                 .setSmallIcon(R.drawable.ic_icon)
                 .setContentTitle(context.getString(R.string.bolus_progress))
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+        if (bolusProgress.problem)
+            notificationBuilder
+                .setContentText(bolusProgress.status)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(bolusProgress.status))
+        else
+            notificationBuilder
                 .setContentText("${bolusProgress.percent}% - ${bolusProgress.status}")
                 .setSubText(context.getString(R.string.press_to_cancel))
                 .setContentIntent(cancelPendingIntent)
-                .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setOnlyAlertOnce(true)
                 .addAction(R.drawable.ic_cancel, context.getString(R.string.cancel_bolus), cancelPendingIntent)
         val notificationManager = NotificationManagerCompat.from(context)
         notificationManager.notify(DataLayerListenerServiceWear.BOLUS_PROGRESS_NOTIF_ID, notificationBuilder.build())
         notificationManager.cancel(DataLayerListenerServiceWear.CONFIRM_NOTIF_ID) // multiple watch setup
-        if (bolusProgress.percent == 100) {
+        if (bolusProgress.percent == 100 && !bolusProgress.problem) {
             scheduleDismissBolusProgress(5)
         }
     }

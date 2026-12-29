@@ -1,7 +1,9 @@
 package app.aaps.implementation.handover
 
 import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.IDs
 import app.aaps.core.data.model.RM
+import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.handover.LOAN_PROTOCOL
@@ -9,6 +11,7 @@ import app.aaps.core.interfaces.handover.LoanData
 import app.aaps.core.interfaces.handover.LoanGrant
 import app.aaps.core.interfaces.handover.LoanHandBack
 import app.aaps.core.interfaces.handover.LoanLink
+import app.aaps.core.interfaces.handover.LoanRecord
 import app.aaps.core.interfaces.handover.LoanRecordBatch
 import app.aaps.core.interfaces.handover.LoanRefusal
 import app.aaps.core.interfaces.handover.LoanSlot
@@ -48,6 +51,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
@@ -164,6 +168,8 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
             delay(50)
         }
     }
+
+    private fun posted(): List<Any?> = mockingDetails(notificationManager).invocations.filter { it.method.name.startsWith("post") }.map { it.arguments.first() }
 
     private suspend fun lend(): LoanGrant {
         ask({ request() }) { coordinator.state.value !is PhoneLoanState.Home }
@@ -301,5 +307,46 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
 
         val ack = EventData.deserialize(eventually { link.slots[LoanSlot.RECORDS_ACK] }) as EventData.LoanRecordsAck
         assertThat(ack.sequence).isEqualTo(4)
+    }
+
+    /** The hand back of a real session: a bolus the phone could not store. The phone never took the pump, and nobody looped. */
+    @Test
+    fun `a record that can not be stored does not keep the pump from coming back`() = runBlocking<Unit> {
+        val grant = lend()
+        val bolus = BS(id = 4, timestamp = 1_000L, amount = 2.0, type = BS.Type.NORMAL, iCfg = someICfg, ids = IDs(pumpType = PumpType.MEDTRUM_NANO, pumpSerial = "TEST", pumpId = 99))
+        whenever(persistenceLayer.syncPumpBolus(any(), anyOrNull())).thenThrow(IllegalArgumentException("broken"))
+        val records = LoanRecordBatch(grant.epoch, 1, 0, boluses = listOf(LoanRecord(4, original = false, bolus)))
+
+        fromWatch(LoanSlot.HAND_BACK, LoanData.encode(LoanHandBack(grant.epoch, "session-of-the-watch", records)))
+
+        eventually { coordinator.state.value as? PhoneLoanState.Home }
+        verifyBlocking(handover) { take("session-of-the-watch") }
+        assertThat(ownership.mayCommandPump).isTrue()
+        eventually { link.slots[LoanSlot.HAND_BACK_ACK] }
+        assertThat(posted()).contains(NotificationId.LOAN_RECORDS_MISSING)
+        // The insulin is checked, as at Take back pump
+        verifyBlocking(tddCalculator) { calculateInterval(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a hand back that can not be saved still brings the pump back`() = runBlocking<Unit> {
+        val grant = lend()
+        store.unwritable = "loan_hand_back"
+
+        fromWatch(LoanSlot.HAND_BACK, LoanData.encode(LoanHandBack(grant.epoch, "session-of-the-watch", LoanRecordBatch(grant.epoch, 1, 0))))
+
+        eventually { coordinator.state.value as? PhoneLoanState.Home }
+        verifyBlocking(handover) { take(null) }
+    }
+
+    @Test
+    fun `the phone alerts when the pump does not come back after End`() = runBlocking<Unit> {
+        lend()
+        coordinator.returnLateMs = 100
+
+        coordinator.endOnWatch()
+
+        delay(1_000)
+        assertThat(posted()).contains(NotificationId.LOAN_HAND_BACK_LATE)
     }
 }

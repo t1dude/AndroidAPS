@@ -137,6 +137,10 @@ class PhoneLoanCoordinator(
     private var takeAttempts = 0
     private var lendingTimer: Job? = null
     private var noUpdatesTimer: Job? = null
+    private var returnLateTimer: Job? = null
+
+    /** The pump should be back on the phone this long after End, and after the start of a take. */
+    internal var returnLateMs = RETURN_LATE_MS
 
     /** At app start, after the plugins. Picks up a loan that was running when the app stopped. */
     fun start() {
@@ -145,7 +149,7 @@ class PhoneLoanCoordinator(
         scope.launch { link.received.collect { onItem(it) } }
         scope.launch { rxBus.toFlow(EventData.LoanRequest::class).collect { onRequest(it) } }
         scope.launch { rxBus.toFlow(EventData.LoanStartRefused::class).collect { if (fresh(it.header)) _refusals.tryEmit(it.reason) } }
-        scope.launch { rxBus.toFlow(EventData.LoanEndRefused::class).collect { if (fresh(it.header)) _refusals.tryEmit(it.reason) } }
+        scope.launch { rxBus.toFlow(EventData.LoanEndRefused::class).collect { onEndRefused(it) } }
         scope.launch { rxBus.toFlow(EventData.LoanPing::class).collect { onPing(it) } }
         scope.launch { watchOtherController() }
         scope.launch { sendReadingsToWatch() }
@@ -176,6 +180,22 @@ class PhoneLoanCoordinator(
 
     override fun endOnWatch() {
         send(EventData.LoanEndAsk(header(_state.value.epoch)))
+        if (_state.value is PhoneLoanState.Lent && returnLateTimer?.isActive != true) armReturnLate(_state.value.epoch)
+    }
+
+    /** The watch keeps the pump and loops on. */
+    private fun onEndRefused(refused: EventData.LoanEndRefused) {
+        if (!fresh(refused.header)) return
+        if (_state.value is PhoneLoanState.Lent) returnLateTimer?.cancel()
+        _refusals.tryEmit(refused.reason)
+    }
+
+    private fun armReturnLate(epoch: Long) {
+        returnLateTimer?.cancel()
+        returnLateTimer = scope.launch {
+            delay(returnLateMs)
+            decide(PhoneLoanEvent.PumpReturnLate(epoch))
+        }
     }
 
     override fun takeBack() {
@@ -252,6 +272,7 @@ class PhoneLoanCoordinator(
                 decide(PhoneLoanEvent.LendingTimedOut)
             }
         if (state is PhoneLoanState.Lent) armNoUpdates() else noUpdatesTimer?.cancel()
+        if (state is PhoneLoanState.TakingBack) armReturnLate(state.epoch) else returnLateTimer?.cancel()
         if (state is PhoneLoanState.Home) _watchStatus.value = null
         // The grant holds the keys of the pump: it stays no longer than it is needed
         if (state !is PhoneLoanState.Lending) scope.launch { link.clear(LoanSlot.GRANT) }
@@ -514,8 +535,8 @@ class PhoneLoanCoordinator(
     }
 
     private suspend fun onBatch(batch: LoanRecordBatch) {
-        if (!merger.merge(batch)) return
-        put(LoanSlot.RECORDS_ACK, EventData.LoanRecordsAck(header(batch.epoch), batch.sequence))
+        // Not acked when a record could not be stored: the watch sends it again. The rest of the batch counts.
+        if (merger.merge(batch)) put(LoanSlot.RECORDS_ACK, EventData.LoanRecordsAck(header(batch.epoch), batch.sequence))
         if (_state.value.epoch == batch.epoch) {
             batch.status?.let { _watchStatus.value = it }
             showScene(batch)
@@ -542,12 +563,23 @@ class PhoneLoanCoordinator(
     private fun ActiveSceneState.withoutNightscoutIds() =
         copy(scopedRecords = scopedRecords.copy(ttNsId = null, psNsId = null, rmNsId = null, teNsId = null))
 
-    /** The records first, saved; then the decision, whose Take reads the session from the saved hand back. */
+    /**
+     * The records first, saved; then the decision, whose Take reads the session from the saved hand back.
+     *
+     * The watch has released the pump, so nobody loops until the phone has it. Nothing here may hold that up: when a
+     * record can not be stored the user is told and the insulin is checked at the take, and without the watch's session
+     * the phone uses its own.
+     */
     private suspend fun onHandBack(handBack: LoanHandBack, text: String) {
-        if (!merger.merge(handBack.records)) return
-        if (!store.write(handBackName(handBack.epoch), text)) return
-        if (_state.value.epoch == handBack.epoch) showScene(handBack.records)
-        scope.launch { decide(PhoneLoanEvent.HandBackReceived(handBack.epoch, dateUtil.now())) }
+        val complete = merger.merge(handBack.records)
+        if (!store.write(handBackName(handBack.epoch), text)) aapsLogger.error(LTag.PUMP, "AAPS on watch: the hand back could not be saved, the phone's own session is used")
+        val state = _state.value
+        if (state.epoch == handBack.epoch) {
+            runCatching { showScene(handBack.records) }.onFailure { aapsLogger.error(LTag.PUMP, "AAPS on watch: the scene could not be shown", it) }
+            if (!complete && (state is PhoneLoanState.Lent || state is PhoneLoanState.Lending))
+                notificationManager.post(NotificationId.LOAN_RECORDS_MISSING, rh.gs(R.string.loan_records_missing))
+        }
+        scope.launch { decide(PhoneLoanEvent.HandBackReceived(handBack.epoch, dateUtil.now(), recordsMissing = !complete)) }
     }
 
     private fun readHandBack(epoch: Long): LoanHandBack? =
@@ -602,6 +634,7 @@ class PhoneLoanCoordinator(
             LoanAlert.NO_UPDATES            -> R.string.loan_no_updates
             LoanAlert.WATCH_STOPPED         -> R.string.loan_watch_stopped
             LoanAlert.CANT_REACH_PUMP       -> R.string.loan_cant_reach_pump
+            LoanAlert.HAND_BACK_LATE        -> R.string.loan_hand_back_late
         }
         notificationManager.post(notificationId(alert), rh.gs(text))
     }
@@ -611,6 +644,7 @@ class PhoneLoanCoordinator(
         LoanAlert.NO_UPDATES            -> NotificationId.LOAN_NO_UPDATES
         LoanAlert.WATCH_STOPPED         -> NotificationId.LOAN_WATCH_STOPPED
         LoanAlert.CANT_REACH_PUMP       -> NotificationId.LOAN_CANT_REACH_PUMP
+        LoanAlert.HAND_BACK_LATE        -> NotificationId.LOAN_HAND_BACK_LATE
     }
 
     // What the phone keeps of the release, for the take and the audit
@@ -639,6 +673,7 @@ class PhoneLoanCoordinator(
         private const val RELEASE_NAME = "loan_release"
         private const val LENDING_TIMEOUT_MS = 60_000L
         private const val NO_UPDATES_MS = 30 * 60_000L
+        private const val RETURN_LATE_MS = 60_000L
         private const val QUEUE_EMPTY_WAIT_MS = 60_000L
         private const val POLL_MS = 500L
         private const val OTHER_CONTROLLER_POLL_MS = 30_000L

@@ -5,6 +5,7 @@ import app.aaps.core.data.model.BCR
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.CA
 import app.aaps.core.data.model.EPS
+import app.aaps.core.data.model.HasIDs
 import app.aaps.core.data.model.PS
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.TE
@@ -20,6 +21,7 @@ import app.aaps.core.interfaces.logging.LTag
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.MapSerializer
@@ -37,6 +39,9 @@ import kotlinx.serialization.json.Json
  * - A record the watch made is stored as a new row; the phone keeps which row it became, by the watch's id,
  *   so a later change of it on the watch changes that row.
  * - Glucose readings go in only where the phone has none: it may have the same one from its own G7, a few seconds off.
+ *
+ * The watch counts the changes of its own row ([HasIDs.version]). A new row of the phone must start at 0, or the
+ * database refuses it: a bolus is changed once on the watch, when the pump confirms it.
  *
  * Everything goes through the phone's normal transactions, so Nightscout gets the new rows from the phone.
  */
@@ -74,34 +79,46 @@ class LoanRecordMerger(
         records.copy(ttId = phoneId("tt", records.ttId), psId = phoneId("ps", records.psId), rmId = phoneId("rm", records.rmId), teId = phoneId("te", records.teId))
     }
 
-    /** Stores [batch]. Returns false when a record could not be stored: the watch then sends the batch again. */
+    /**
+     * Stores [batch], each record on its own, so one that can not be stored does not hold back the others. Returns false
+     * when there was one: the watch then sends the batch again.
+     */
     suspend fun merge(batch: LoanRecordBatch): Boolean = mutex.withLock {
         val name = mapName(batch.epoch)
         val map = loadMap(name).toMutableMap()
-        val ok = try {
-            batch.boluses.forEach { bolus(it, map) }
-            batch.carbs.forEach { carbs(it, map) }
-            batch.temporaryBasals.forEach { tb -> if (tb.record.ids.isPumpHistory()) persistenceLayer.syncPumpTemporaryBasal(tb.record.copy(id = 0), tb.record.type) }
-            batch.extendedBoluses.forEach { eb -> if (eb.record.ids.isPumpHistory()) persistenceLayer.syncPumpExtendedBolus(eb.record.copy(id = 0)) }
-            batch.temporaryTargets.forEach { temporaryTarget(it, map) }
-            batch.profileSwitches.forEach { profileSwitch(it, map) }
-            batch.effectiveProfileSwitches.forEach { eps ->
-                val id = targetId("eps", eps, map)
-                persistenceLayer.insertOrUpdateEffectiveProfileSwitch(eps.record.copy(id = id)).remember("eps", eps, map)
+        var ok = true
+        suspend fun <T> List<T>.storeEach(type: String, store: suspend (T) -> Unit) = forEach { record ->
+            try {
+                store(record)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                aapsLogger.error(LTag.DATABASE, "AAPS on watch: a record ($type) of batch ${batch.sequence} could not be stored", e)
+                ok = false
             }
-            batch.runningModes.forEach { runningMode(it, map) }
-            batch.therapyEvents.forEach { therapyEvent(it, map) }
-            batch.bolusCalculatorResults.forEach { bcr ->
-                val id = targetId("bcr", bcr, map)
-                persistenceLayer.insertOrUpdateBolusCalculatorResult(bcr.record.copy(id = id)).remember("bcr", bcr, map)
-            }
-            val readings = batch.glucoseValues.filterNot { it.original }.map { it.record.copy(id = 0) }
-            if (readings.isNotEmpty()) persistenceLayer.insertNewGlucoseValues(Sources.Wear, readings)
-            true
-        } catch (e: Exception) {
-            aapsLogger.error(LTag.DATABASE, "AAPS on watch: a record of batch ${batch.sequence} could not be stored", e)
-            false
         }
+        batch.boluses.storeEach("bolus") { bolus(it, map) }
+        batch.carbs.storeEach("carbs") { carbs(it, map) }
+        batch.temporaryBasals.storeEach("temp basal") { tb ->
+            if (tb.record.ids.isPumpHistory()) persistenceLayer.syncPumpTemporaryBasal(tb.record.copy(id = 0, version = 0), tb.record.type)
+        }
+        batch.extendedBoluses.storeEach("extended bolus") { eb ->
+            if (eb.record.ids.isPumpHistory()) persistenceLayer.syncPumpExtendedBolus(eb.record.copy(id = 0, version = 0))
+        }
+        batch.temporaryTargets.storeEach("temp target") { temporaryTarget(it, map) }
+        batch.profileSwitches.storeEach("profile switch") { profileSwitch(it, map) }
+        batch.effectiveProfileSwitches.storeEach("effective profile switch") { eps ->
+            val id = targetId("eps", eps, map)
+            persistenceLayer.insertOrUpdateEffectiveProfileSwitch(eps.record.copy(id = id, version = 0)).remember("eps", eps, map)
+        }
+        batch.runningModes.storeEach("running mode") { runningMode(it, map) }
+        batch.therapyEvents.storeEach("therapy event") { therapyEvent(it, map) }
+        batch.bolusCalculatorResults.storeEach("bolus calculator result") { bcr ->
+            val id = targetId("bcr", bcr, map)
+            persistenceLayer.insertOrUpdateBolusCalculatorResult(bcr.record.copy(id = id, version = 0)).remember("bcr", bcr, map)
+        }
+        val readings = batch.glucoseValues.filterNot { it.original }.map { it.record.copy(id = 0, version = 0) }
+        if (readings.isNotEmpty()) listOf(readings).storeEach("glucose") { persistenceLayer.insertNewGlucoseValues(Sources.Wear, it) }
         // What was stored is remembered, also after a failure, so the batch sent again does not store it twice
         store.write(name, json.encodeToString(MAP_SERIALIZER, map))
         if (ok) aapsLogger.info(LTag.DATABASE, "AAPS on watch: batch ${batch.sequence} of loan ${batch.epoch} stored, ${batch.size} records")
@@ -110,31 +127,31 @@ class LoanRecordMerger(
 
     private suspend fun bolus(record: LoanRecord<BS>, map: MutableMap<String, Long>) {
         if (record.record.ids.isPumpHistory()) {
-            persistenceLayer.syncPumpBolus(record.record.copy(id = 0), record.record.type)
+            persistenceLayer.syncPumpBolus(record.record.copy(id = 0, version = 0), record.record.type)
             return
         }
         val id = targetId("bs", record, map)
-        persistenceLayer.insertOrUpdateBolus(record.record.copy(id = id), Action.BOLUS, Sources.Wear).remember("bs", record, map)
+        persistenceLayer.insertOrUpdateBolus(record.record.copy(id = id, version = 0), Action.BOLUS, Sources.Wear).remember("bs", record, map)
     }
 
     private suspend fun carbs(record: LoanRecord<CA>, map: MutableMap<String, Long>) {
         val id = targetId("ca", record, map)
-        persistenceLayer.insertOrUpdateCarbs(record.record.copy(id = id), Action.CARBS, Sources.Wear).remember("ca", record, map)
+        persistenceLayer.insertOrUpdateCarbs(record.record.copy(id = id, version = 0), Action.CARBS, Sources.Wear).remember("ca", record, map)
     }
 
     private suspend fun profileSwitch(record: LoanRecord<PS>, map: MutableMap<String, Long>) {
         val id = targetId("ps", record, map)
-        persistenceLayer.insertOrUpdateProfileSwitch(record.record.copy(id = id), Action.PROFILE_SWITCH, Sources.Wear, null, emptyList()).remember("ps", record, map)
+        persistenceLayer.insertOrUpdateProfileSwitch(record.record.copy(id = id, version = 0), Action.PROFILE_SWITCH, Sources.Wear, null, emptyList()).remember("ps", record, map)
     }
 
     private suspend fun runningMode(record: LoanRecord<RM>, map: MutableMap<String, Long>) {
         val id = targetId("rm", record, map)
-        persistenceLayer.insertOrUpdateRunningMode(record.record.copy(id = id), Action.LOOP_CHANGE, Sources.Wear, null, emptyList()).remember("rm", record, map)
+        persistenceLayer.insertOrUpdateRunningMode(record.record.copy(id = id, version = 0), Action.LOOP_CHANGE, Sources.Wear, null, emptyList()).remember("rm", record, map)
     }
 
     private suspend fun therapyEvent(record: LoanRecord<TE>, map: MutableMap<String, Long>) {
         val id = targetId("te", record, map)
-        persistenceLayer.insertOrUpdateTherapyEvent(record.record.copy(id = id)).remember("te", record, map)
+        persistenceLayer.insertOrUpdateTherapyEvent(record.record.copy(id = id, version = 0)).remember("te", record, map)
     }
 
     /**
@@ -145,7 +162,7 @@ class LoanRecordMerger(
         val tt = record.record
         val known = if (record.original) record.watchId else map[key("tt", record.watchId)]
         when {
-            known == null && tt.isValid -> persistenceLayer.insertAndCancelCurrentTemporaryTarget(tt.copy(id = 0), Action.TT, Sources.Wear, null, emptyList()).remember("tt", record, map)
+            known == null && tt.isValid -> persistenceLayer.insertAndCancelCurrentTemporaryTarget(tt.copy(id = 0, version = 0), Action.TT, Sources.Wear, null, emptyList()).remember("tt", record, map)
             known == null               -> Unit
             !tt.isValid                 -> persistenceLayer.invalidateTemporaryTarget(known, Action.CANCEL_TT, Sources.Wear, null, emptyList())
             tt.hasEnd                   -> {

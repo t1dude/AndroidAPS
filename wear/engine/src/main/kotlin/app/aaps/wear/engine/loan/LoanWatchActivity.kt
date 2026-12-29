@@ -51,9 +51,11 @@ class LoanWatchActivity : ComponentActivity() {
                 val waiting by WatchLoan.waiting.collectAsState()
                 var confirming by remember { mutableStateOf(false) }
                 var status by remember { mutableStateOf<LoanWatchStatus?>(null) }
+                var handBackLate by remember { mutableStateOf(false) }
                 LaunchedEffect(state) {
                     confirming = false
                     while (state is WatchLoanState.Holding || state is WatchLoanState.Returning) {
+                        handBackLate = (state as? WatchLoanState.Returning)?.let { System.currentTimeMillis() - it.since > LoanAlarms.HAND_BACK_LATE_MS } == true
                         status = WatchEngine.status()
                         delay(STATUS_REFRESH_MS)
                     }
@@ -92,7 +94,7 @@ class LoanWatchActivity : ComponentActivity() {
                                 }
                             }
 
-                            is WatchLoanState.Returning  -> item { Centered(stringResource(R.string.loan_ending)) }
+                            is WatchLoanState.Returning  -> item { Centered(stringResource(if (handBackLate) R.string.loan_hand_back_late else R.string.loan_ending)) }
                             is WatchLoanState.Stopped    -> {
                                 item { Centered(stringResource(R.string.loan_stopped)) }
                                 item { Centered(stringResource(LoanAlarms.stopText(current.reason))) }

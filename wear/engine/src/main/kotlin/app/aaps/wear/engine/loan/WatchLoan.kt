@@ -140,6 +140,7 @@ object WatchLoan {
         scope.launch { link.received.collect { onItem(it) } }
         // A request that ran when the app stopped is given up: the phone takes its pump back
         (_state.value as? WatchLoanState.Requesting)?.let { scope.launch { decide(WatchLoanEvent.RequestTimedOut(it.requestId)) } }
+        if (_state.value is WatchLoanState.Returning) LoanAlarms.armHandBackLate(this.context, System.currentTimeMillis())
     }
 
     /** True when the engine must run: the watch has the pump, gives it back, or stopped and must say so. */
@@ -218,6 +219,10 @@ object WatchLoan {
     fun onOtherController() = scope.launch { decide(WatchLoanEvent.OtherController(System.currentTimeMillis())) }
 
     fun onReleaseFailed(epoch: Long, reason: LoanRefusal) = scope.launch { decide(WatchLoanEvent.ReleaseFailed(epoch, reason)) }
+
+    /** The alarm of a hand back the phone did not ack in time. Null when there is none now. */
+    internal fun onHandBackLate(): Job? =
+        (_state.value as? WatchLoanState.Returning)?.let { scope.launch { decide(WatchLoanEvent.HandBackLate(it.epoch)) } }
 
     /** After a restart in `Holding`: [lastLoopAt] is when the engine last looped. */
     fun checkResume(lastLoopAt: Long) {
@@ -342,6 +347,8 @@ object WatchLoan {
                 WatchLoanEffect.SendRecords           -> engine.sendRecords()
                 is WatchLoanEffect.AlertStopped       -> LoanAlarms.stopped(context, effect.reason)
                 WatchLoanEffect.ArmNotLooping         -> LoanAlarms.arm(context, System.currentTimeMillis())
+                WatchLoanEffect.ArmHandBackLate       -> LoanAlarms.armHandBackLate(context, System.currentTimeMillis())
+                WatchLoanEffect.AlertHandBackLate     -> LoanAlarms.handBackLate(context)
                 WatchLoanEffect.DisarmNotLooping      -> {
                     LoanAlarms.disarm(context)
                     LoanAlarms.clearStopped(context)

@@ -1,24 +1,41 @@
 package app.aaps.wear.engine
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.CA
+import app.aaps.core.data.model.EB
 import app.aaps.core.data.model.GV
+import app.aaps.core.data.model.GlucoseUnit
+import app.aaps.core.data.model.ICfg
+import app.aaps.core.data.model.IDs
+import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.SourceSensor
+import app.aaps.core.data.model.TB
+import app.aaps.core.data.model.TE
+import app.aaps.core.data.model.TT
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.alerts.BgAlert
 import app.aaps.core.interfaces.configuration.ExternalOptions
+import app.aaps.core.interfaces.di.MetroMemberInjector
 import app.aaps.core.interfaces.handover.LoanGrant
 import app.aaps.core.interfaces.handover.LoanLink
 import app.aaps.core.interfaces.handover.LoanRecord
 import app.aaps.core.interfaces.handover.LoanRecordBatch
+import app.aaps.core.interfaces.handover.LoanSlot
 import app.aaps.core.interfaces.handover.LoanStateCodec
+import app.aaps.core.interfaces.handover.PumpHandover
 import app.aaps.core.interfaces.handover.WatchLoanState
-import app.aaps.core.interfaces.di.MetroMemberInjector
+import app.aaps.core.interfaces.handover.handoverPump
+import app.aaps.core.interfaces.pump.BolusProgressData
+import app.aaps.core.interfaces.pump.PumpInsulin
+import app.aaps.core.interfaces.rx.events.EventMobileToWear
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.StringNonKey
@@ -32,17 +49,16 @@ import app.aaps.pump.medtrum.comm.enums.MedtrumPumpState
 import app.aaps.pump.medtrum.handover.MedtrumSession
 import app.aaps.pump.medtrum.keys.MedtrumIntNonKey
 import app.aaps.pump.medtrum.keys.MedtrumStringNonKey
-import app.aaps.core.interfaces.handover.PumpHandover
-import app.aaps.core.interfaces.handover.handoverPump
-import app.aaps.core.interfaces.rx.events.EventMobileToWear
 import app.aaps.pump.omnipod.dash.OmnipodDashPumpPlugin
 import app.aaps.pump.omnipod.omnipod5.O5PumpPlugin
+import app.aaps.shared.tests.AAPSLoggerTest
 import app.aaps.wear.engine.di.EngineGraph
+import app.aaps.wear.engine.loan.LoanAlarms
 import app.aaps.wear.engine.loan.WatchLoan
 import app.aaps.wear.engine.source.WatchG7SourcePlugin
-import app.aaps.shared.tests.AAPSLoggerTest
 import com.google.common.truth.Truth.assertThat
 import dev.zacsweers.metro.createGraphFactory
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,13 +68,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verifyBlocking
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -89,6 +109,7 @@ class EngineStartTest {
         assertThat(FileLoanStateStore(context).write(LoanStateCodec.WATCH, LoanStateCodec.encode(state))).isTrue()
         val link = mock<LoanLink>()
         whenever(link.received).thenReturn(emptyFlow())
+        runBlocking { whenever(link.put(any(), any())).thenReturn(true) }
         WatchLoan.install(context, "4.0.0-test", send = {}, link = link, engine = mock(), checks = mock(), log = AAPSLoggerTest())
     }
 
@@ -188,6 +209,128 @@ class EngineStartTest {
         persistenceLayer.invalidateGlucoseValue(stored.id, Action.BG_REMOVED, Sources.BgFragment, null, emptyList())
 
         assertThat(persistenceLayer.insertNewGlucoseValues(Sources.DexcomG7, listOf(reading(now + 4_000))).inserted).isEmpty()
+    }
+
+    /**
+     * Found on the watch: a bolus is stored when it starts and changed when the pump confirms it. The phone's database
+     * refused the changed record as a new one, and the phone did not take the pump back.
+     */
+    @Test
+    fun aBolusTheWatchConfirmedIsStoredOnceOnThePhone() = runBlocking<Unit> {
+        val watch = graph().persistenceLayer
+        val phone = graph().persistenceLayer
+        val merger = LoanRecordMerger(phone, FileLoanStateStore(RuntimeEnvironment.getApplication()), AAPSLoggerTest())
+        val now = System.currentTimeMillis()
+        fun bolus(at: Long, pumpId: Long?) = BS(
+            timestamp = at, amount = 2.0, type = BS.Type.NORMAL, iCfg = ICfg("test", 45, 7.0, 1.0),
+            ids = IDs(pumpType = PumpType.MEDTRUM_NANO, pumpSerial = "TEST", temporaryId = now, pumpId = pumpId)
+        )
+        watch.insertBolusWithTempId(bolus(now, null))
+        val confirmed = watch.syncPumpBolusWithTempId(bolus(now - 467, now - 467), BS.Type.NORMAL).updated.single()
+        assertThat(confirmed.version).isGreaterThan(0)
+        val batch = LoanRecordBatch(epoch = 1, sequence = 1, createdAt = 0, boluses = listOf(LoanRecord(confirmed.id, original = false, confirmed)))
+
+        assertThat(merger.merge(batch)).isTrue()
+        assertThat(merger.merge(batch)).isTrue()
+        // The phone reads the same bolus from the patch history as well
+        phone.syncPumpBolus(bolus(now - 467, now - 467), BS.Type.NORMAL)
+
+        assertThat(phone.getBolusesFromTimeToTime(now - FIVE_MINUTES, now + FIVE_MINUTES, ascending = true).map { it.amount }).containsExactly(2.0)
+    }
+
+    /** Each kind of record the watch changed before it was sent goes in as a new row, also next to one that can not. */
+    @Test
+    fun changedRecordsOfEachKindAreStoredOnThePhone() = runBlocking<Unit> {
+        val phone = graph().persistenceLayer
+        val merger = LoanRecordMerger(phone, FileLoanStateStore(RuntimeEnvironment.getApplication()), AAPSLoggerTest())
+        val now = System.currentTimeMillis()
+        val ids = IDs(pumpType = PumpType.MEDTRUM_NANO, pumpSerial = "TEST", pumpId = now)
+        fun <T> changed(record: T) = listOf(LoanRecord(900, original = false, record))
+        val batch = LoanRecordBatch(
+            epoch = 1, sequence = 1, createdAt = 0,
+            carbs = changed(CA(version = 2, timestamp = now, duration = 0, amount = 20.0)),
+            temporaryBasals = changed(TB(version = 2, timestamp = now, duration = 60_000L, rate = 0.5, isAbsolute = true, type = TB.Type.NORMAL, ids = ids)),
+            extendedBoluses = changed(EB(version = 2, timestamp = now, duration = 60_000L, amount = 1.0, ids = ids)),
+            temporaryTargets = changed(TT(version = 2, timestamp = now, duration = 60_000L, reason = TT.Reason.CUSTOM, highTarget = 120.0, lowTarget = 120.0)),
+            runningModes = changed(RM(version = 2, timestamp = now, mode = RM.Mode.CLOSED_LOOP, duration = 0)),
+            therapyEvents = changed(TE(version = 2, timestamp = now, type = TE.Type.NOTE, glucoseUnit = GlucoseUnit.MGDL)),
+            glucoseValues = changed(reading(now).copy(version = 2))
+        )
+
+        assertThat(merger.merge(batch)).isTrue()
+        // An unknown phone row: only this one is refused, and the carbs next to it are stored
+        val broken = LoanRecordBatch(
+            epoch = 1, sequence = 2, createdAt = 0,
+            boluses = listOf(LoanRecord(77_777, original = true, BS(timestamp = now, amount = 1.0, type = BS.Type.NORMAL, iCfg = ICfg("test", 45, 7.0, 1.0)))),
+            carbs = listOf(LoanRecord(901, original = false, CA(timestamp = now + 1_000, duration = 0, amount = 5.0)))
+        )
+        assertThat(merger.merge(broken)).isFalse()
+
+        assertThat(phone.getCarbsFromTimeToTimeExpanded(now - FIVE_MINUTES, now + FIVE_MINUTES, ascending = true).map { it.amount }).containsExactly(20.0, 5.0)
+    }
+
+    /** What the watch's own screen gets while [bolus] runs on the engine. */
+    private suspend fun shownWhile(bolus: suspend (BolusProgressData) -> Unit): List<EventData.BolusProgress> {
+        val progress = graph().engineLoanHost.bolusProgress
+        val shown = CopyOnWriteArrayList<EventData.BolusProgress>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { progress.run { shown += it as EventData.BolusProgress } }
+        bolus(progress.bolusProgressData)
+        delay(200)
+        job.cancel()
+        return shown
+    }
+
+    /** Found on the watch: it showed 0 % for a bolus that was given in full, so the user took it for not given. */
+    @Test
+    fun theWatchShowsItsOwnBolusToTheEnd() = runBlocking<Unit> {
+        val shown = shownWhile { data ->
+            val generation = data.start(2.0, isSMB = false)
+            delay(50)
+            data.updateProgress(PumpInsulin(0.5))
+            delay(50)
+            data.updateProgress(PumpInsulin(1.3))
+            delay(50)
+            data.completeAndAutoClear(generation)
+        }
+
+        assertThat(shown.map { it.percent }).containsExactly(0, 25, 65, 100).inOrder()
+        assertThat(shown.last().status).contains("2.00 U given")
+        assertThat(shown.none { it.problem }).isTrue()
+    }
+
+    @Test
+    fun aStoppedOrFailedBolusSaysHowMuchWasGiven() = runBlocking<Unit> {
+        val stopped = shownWhile { data ->
+            val generation = data.start(2.0, isSMB = false)
+            data.updateProgress(PumpInsulin(0.5))
+            data.stopPressed()
+            data.completeAndAutoClear(generation)
+        }
+        val failed = shownWhile { data ->
+            val generation = data.start(2.0, isSMB = false)
+            data.updateProgress(PumpInsulin(0.5))
+            data.clear(generation)
+        }
+
+        assertThat(stopped.last().problem).isTrue()
+        assertThat(stopped.last().status).contains("0.50 U of 2.00 U")
+        assertThat(failed.last().problem).isTrue()
+        assertThat(failed.last().status).contains("Check the pump")
+    }
+
+    /** As after a restart of the watch app during End: a minute later the watch says that nobody loops, and tells the phone. */
+    @Test
+    fun aHandBackThePhoneDoesNotTakeRingsOnTheWatch() = runBlocking<Unit> {
+        loanState(WatchLoanState.Returning(epoch = 4, since = System.currentTimeMillis()))
+        val context = RuntimeEnvironment.getApplication()
+        assertThat(shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms).isNotEmpty()
+
+        WatchLoan.onHandBackLate()!!.join()
+
+        val notifications = shadowOf(context.getSystemService(NotificationManager::class.java))
+        assertThat(notifications.getNotification(LoanAlarms.HAND_BACK_LATE_ID)).isNotNull()
+        verifyBlocking(WatchLoan.link) { put(eq(LoanSlot.STOPPED), any()) }
+        assertThat(WatchLoan.state.value).isInstanceOf(WatchLoanState.Returning::class.java)
     }
 
     private fun reading(at: Long) = GV(timestamp = at, value = 110.0, raw = null, noise = null, trendArrow = TrendArrow.FLAT, sourceSensor = SourceSensor.DEXCOM_G7)

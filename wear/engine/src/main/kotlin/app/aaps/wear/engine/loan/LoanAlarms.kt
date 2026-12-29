@@ -19,6 +19,8 @@ import app.aaps.wear.engine.wakeAt
  * "Not looping" is set ahead, as an exact alarm, so it goes off even when the app never wakes again: at 20 minutes
  * after the last good loop, then every 20 minutes until 120. Each good loop moves it on ([onGoodLoop]). It is set
  * as the watch saves `Holding`, before the first loop, and stays while the watch stopped: then nobody doses.
+ *
+ * "The phone did not take the pump" goes off a minute after End, then every 5 minutes, until the phone has the pump.
  */
 object LoanAlarms {
 
@@ -29,14 +31,33 @@ object LoanAlarms {
     private const val CANT_REACH_PUMP_ID = 7991
     private const val BATTERY_ID = 7992
     private const val STOPPED_ID = 7993
+    internal const val HAND_BACK_LATE_ID = 7994
 
     private const val STEP_MINUTES = 20
     private const val LAST_MINUTES = 120
     private const val EXTRA_MINUTES = "minutes"
+    private const val EXTRA_HAND_BACK = "hand_back"
+    const val HAND_BACK_LATE_MS = 60_000L
+    private const val HAND_BACK_AGAIN_MS = 5 * 60_000L
 
     fun arm(context: Context, lastGoodLoop: Long) {
         schedule(context, lastGoodLoop + STEP_MINUTES * 60_000L, STEP_MINUTES)
         cancelNotification(context, NOT_LOOPING_ID)
+        disarmHandBackLate(context)
+    }
+
+    fun armHandBackLate(context: Context, now: Long) =
+        context.getSystemService(AlarmManager::class.java).wakeAt(now + HAND_BACK_LATE_MS, pendingHandBack(context))
+
+    /** The phone did not take the pump: show it, and again later. */
+    fun handBackLate(context: Context) {
+        notify(context, HAND_BACK_LATE_ID, context.getString(R.string.loan_alarm_not_looping), context.getString(R.string.loan_hand_back_late))
+        context.getSystemService(AlarmManager::class.java).wakeAt(System.currentTimeMillis() + HAND_BACK_AGAIN_MS, pendingHandBack(context))
+    }
+
+    private fun disarmHandBackLate(context: Context) {
+        context.getSystemService(AlarmManager::class.java).cancel(pendingHandBack(context))
+        cancelNotification(context, HAND_BACK_LATE_ID)
     }
 
     fun onGoodLoop(context: Context, at: Long) = arm(context, at)
@@ -46,6 +67,7 @@ object LoanAlarms {
         cancelNotification(context, NOT_LOOPING_ID)
         cancelNotification(context, CANT_REACH_PUMP_ID)
         cancelNotification(context, BATTERY_ID)
+        disarmHandBackLate(context)
     }
 
     /** The alarm went off [minutes] after the last good loop: show it, and set the next one. */
@@ -74,6 +96,7 @@ object LoanAlarms {
         LoanStopReason.RESUME_TOO_LATE   -> R.string.loan_stop_resume_too_late
         LoanStopReason.TAKE_FAILED       -> R.string.loan_stop_take_failed
         LoanStopReason.STATE_UNREADABLE  -> R.string.loan_stop_state_unreadable
+        LoanStopReason.HAND_BACK_LATE    -> R.string.loan_hand_back_late
     }
 
     private fun schedule(context: Context, at: Long, minutes: Int) {
@@ -84,6 +107,12 @@ object LoanAlarms {
     private fun pending(context: Context, minutes: Int): PendingIntent =
         PendingIntent.getBroadcast(
             context, 0, Intent(context, LoanAlarmReceiver::class.java).putExtra(EXTRA_MINUTES, minutes),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+    private fun pendingHandBack(context: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, 1, Intent(context, LoanAlarmReceiver::class.java).putExtra(EXTRA_HAND_BACK, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
@@ -112,11 +141,15 @@ object LoanAlarms {
 
     private fun cancelNotification(context: Context, id: Int) = context.getSystemService(NotificationManager::class.java).cancel(id)
 
-    /** The "not looping" alarm, see [LoanAlarms]. */
+    /** The alarms set ahead, see [LoanAlarms]. */
     class LoanAlarmReceiver : BroadcastReceiver() {
 
         override fun onReceive(context: Context, intent: Intent) {
-            onAlarm(context, intent.getIntExtra(EXTRA_MINUTES, STEP_MINUTES))
+            if (intent.getBooleanExtra(EXTRA_HAND_BACK, false)) {
+                val job = WatchLoan.onHandBackLate() ?: return
+                val pending = goAsync()
+                job.invokeOnCompletion { pending?.finish() }
+            } else onAlarm(context, intent.getIntExtra(EXTRA_MINUTES, STEP_MINUTES))
         }
     }
 }

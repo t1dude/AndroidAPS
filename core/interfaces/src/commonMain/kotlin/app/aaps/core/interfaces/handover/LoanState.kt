@@ -178,7 +178,10 @@ enum class LoanStopReason {
     TAKE_FAILED,
 
     /** The saved state could not be read. */
-    STATE_UNREADABLE
+    STATE_UNREADABLE,
+
+    /** Not a stop: the watch gave the pump back, and the phone did not take it yet. Sent only, so the phone alerts. */
+    HAND_BACK_LATE
 }
 
 /** The loan protocol of this build, in every loan message. A device drops a message of another protocol. */

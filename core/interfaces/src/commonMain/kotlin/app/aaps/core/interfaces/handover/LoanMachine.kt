@@ -68,7 +68,7 @@ object PhoneLoanMachine {
         is PhoneLoanEvent.LendingTimedOut  -> Decision(state, listOf(PhoneLoanEffect.Alert(LoanAlert.WATCH_DID_NOT_CONFIRM)))
         // The watch had it, and handed it back before its "holding" message arrived
         is PhoneLoanEvent.HandBackReceived ->
-            if (event.epoch == state.epoch) handBack(state.epoch, event.now)
+            if (event.epoch == state.epoch) handBack(state.epoch, event)
             else Decision(state, listOf(PhoneLoanEffect.AckHandBack(event.epoch)))
         is PhoneLoanEvent.TakeBackConfirmed -> takeBack(state.epoch, event.now)
         else                               -> Decision(state)
@@ -77,13 +77,18 @@ object PhoneLoanMachine {
     private fun lent(state: PhoneLoanState.Lent, event: PhoneLoanEvent): Decision = when (event) {
         is PhoneLoanEvent.RequestReceived   -> Decision(state, listOf(PhoneLoanEffect.SendRefused(event.requestId, LoanRefusal.BUSY)))
         is PhoneLoanEvent.RecordsReceived   ->
-            if (event.epoch == state.epoch) Decision(state, listOf(PhoneLoanEffect.ClearAlert(LoanAlert.NO_UPDATES)))
+            if (event.epoch == state.epoch) Decision(state, listOf(PhoneLoanEffect.ClearAlert(LoanAlert.NO_UPDATES), PhoneLoanEffect.ClearAlert(LoanAlert.HAND_BACK_LATE)))
             else staleWatch(state, event.epoch)
         is PhoneLoanEvent.HoldingReceived   -> if (event.epoch == state.epoch) Decision(state) else staleWatch(state, event.epoch)
         is PhoneLoanEvent.HandBackReceived  ->
-            if (event.epoch == state.epoch) handBack(state.epoch, event.now)
+            if (event.epoch == state.epoch) handBack(state.epoch, event)
             else Decision(state, listOf(PhoneLoanEffect.AckHandBack(event.epoch)))
-        is PhoneLoanEvent.WatchStopped      -> if (event.epoch == state.epoch) Decision(state, listOf(PhoneLoanEffect.Alert(LoanAlert.WATCH_STOPPED))) else Decision(state)
+        is PhoneLoanEvent.WatchStopped      -> when {
+            event.epoch != state.epoch                    -> Decision(state)
+            event.reason == LoanStopReason.HAND_BACK_LATE -> Decision(state, listOf(PhoneLoanEffect.Alert(LoanAlert.HAND_BACK_LATE)))
+            else                                          -> Decision(state, listOf(PhoneLoanEffect.Alert(LoanAlert.WATCH_STOPPED)))
+        }
+        is PhoneLoanEvent.PumpReturnLate    -> if (event.epoch == state.epoch) Decision(state, listOf(PhoneLoanEffect.Alert(LoanAlert.HAND_BACK_LATE))) else Decision(state)
         is PhoneLoanEvent.NoUpdatesTimedOut -> Decision(state, listOf(PhoneLoanEffect.Alert(LoanAlert.NO_UPDATES)))
         is PhoneLoanEvent.TakeBackConfirmed -> takeBack(state.epoch, event.now)
         else                                -> Decision(state)
@@ -94,6 +99,7 @@ object PhoneLoanMachine {
             if (event.epoch != state.epoch) Decision(state)
             else Decision(PhoneLoanState.Home(state.epoch), listOf(PhoneLoanEffect.ClearAlert(LoanAlert.CANT_REACH_PUMP), PhoneLoanEffect.ResumeLoop))
         is PhoneLoanEvent.PumpTakeFailed    -> if (event.epoch != state.epoch) Decision(state) else Decision(state, listOf(PhoneLoanEffect.Alert(LoanAlert.CANT_REACH_PUMP)))
+        is PhoneLoanEvent.PumpReturnLate    -> if (event.epoch != state.epoch) Decision(state) else Decision(state, listOf(PhoneLoanEffect.Alert(LoanAlert.CANT_REACH_PUMP)))
         // Try again, with the same epoch
         is PhoneLoanEvent.TakeBackConfirmed -> Decision(state, listOf(PhoneLoanEffect.Take(state.epoch, state.sessionFromWatch, state.audit)))
         is PhoneLoanEvent.HandBackReceived  -> Decision(state, listOf(PhoneLoanEffect.AckHandBack(event.epoch)))
@@ -103,14 +109,18 @@ object PhoneLoanMachine {
         else                                -> Decision(state)
     }
 
-    /** The watch handed the pump back with its records: they are merged before this is decided. */
-    private fun handBack(epoch: Long, now: Long) = Decision(
-        PhoneLoanState.TakingBack(epoch, now, sessionFromWatch = true, audit = false),
+    /**
+     * The watch handed the pump back with its records: they are merged before this is decided. The watch has released
+     * the pump, so the phone takes it in any case. With records missing it checks the insulin too.
+     */
+    private fun handBack(epoch: Long, event: PhoneLoanEvent.HandBackReceived) = Decision(
+        PhoneLoanState.TakingBack(epoch, event.now, sessionFromWatch = true, audit = event.recordsMissing),
         listOf(
             PhoneLoanEffect.AckHandBack(epoch),
             PhoneLoanEffect.ClearAlert(LoanAlert.NO_UPDATES),
             PhoneLoanEffect.ClearAlert(LoanAlert.WATCH_DID_NOT_CONFIRM),
-            PhoneLoanEffect.Take(epoch, sessionFromWatch = true, audit = false)
+            PhoneLoanEffect.ClearAlert(LoanAlert.HAND_BACK_LATE),
+            PhoneLoanEffect.Take(epoch, sessionFromWatch = true, audit = event.recordsMissing)
         )
     )
 
@@ -124,6 +134,7 @@ object PhoneLoanMachine {
                 PhoneLoanEffect.SendRevoke(newEpoch),
                 PhoneLoanEffect.ClearAlert(LoanAlert.NO_UPDATES),
                 PhoneLoanEffect.ClearAlert(LoanAlert.WATCH_DID_NOT_CONFIRM),
+                PhoneLoanEffect.ClearAlert(LoanAlert.HAND_BACK_LATE),
                 PhoneLoanEffect.Take(newEpoch, sessionFromWatch = false, audit = true)
             )
         )
@@ -171,8 +182,11 @@ sealed class PhoneLoanEvent {
     /** [epoch] is the epoch of the rejected grant, [UNKNOWN_EPOCH] when the watch never got one. */
     data class GrantRejected(val requestId: String, val epoch: Long, val reason: LoanRefusal, val now: Long) : PhoneLoanEvent()
 
-    /** The watch handed the pump back. Its records are already merged. */
-    data class HandBackReceived(val epoch: Long, val now: Long) : PhoneLoanEvent()
+    /** The watch handed the pump back. Its records are already merged; [recordsMissing] when one could not be stored. */
+    data class HandBackReceived(val epoch: Long, val now: Long, val recordsMissing: Boolean = false) : PhoneLoanEvent()
+
+    /** The pump of loan [epoch] should be back on the phone by now: End was asked, or the take started, a while ago. */
+    data class PumpReturnLate(val epoch: Long) : PhoneLoanEvent()
     data class WatchStopped(val epoch: Long, val reason: LoanStopReason) : PhoneLoanEvent()
 
     /** The user confirmed Take Back (or tapped it again while taking back). */
@@ -269,7 +283,7 @@ object WatchLoanMachine {
             if (event.epoch == state.epoch) Decision(state, listOf(WatchLoanEffect.SendHolding(state.epoch)))
             else Decision(state, listOf(WatchLoanEffect.SendGrantRejected(event.requestId, event.epoch, LoanRefusal.NOT_REQUESTING)))
         is WatchLoanEvent.EndRequested      ->
-            if (event.refusal == null) Decision(WatchLoanState.Returning(state.epoch, event.now), listOf(WatchLoanEffect.ReleaseAndHandBack(state.epoch)))
+            if (event.refusal == null) Decision(WatchLoanState.Returning(state.epoch, event.now), listOf(WatchLoanEffect.ArmHandBackLate, WatchLoanEffect.ReleaseAndHandBack(state.epoch)))
             else Decision(state, listOf(WatchLoanEffect.ShowRefused(event.refusal)))
         is WatchLoanEvent.RevokeReceived    ->
             if (event.epoch > state.epoch) stop(state.epoch, LoanStopReason.REVOKED, event.now) else Decision(state)
@@ -282,6 +296,9 @@ object WatchLoanMachine {
     private fun returning(state: WatchLoanState.Returning, event: WatchLoanEvent): Decision = when (event) {
         is WatchLoanEvent.HandBackAcked  ->
             if (event.epoch == state.epoch) Decision(WatchLoanState.Idle(state.epoch), listOf(WatchLoanEffect.DisarmNotLooping, WatchLoanEffect.StopEngine)) else Decision(state)
+        is WatchLoanEvent.HandBackLate   ->
+            if (event.epoch != state.epoch) Decision(state)
+            else Decision(state, listOf(WatchLoanEffect.AlertHandBackLate, WatchLoanEffect.SendStopped(state.epoch, LoanStopReason.HAND_BACK_LATE)))
         // The release did not happen: the watch still has the pump
         is WatchLoanEvent.ReleaseFailed  ->
             if (event.epoch != state.epoch) Decision(state)
@@ -329,6 +346,9 @@ sealed class WatchLoanEvent {
     data class EndRequested(val refusal: LoanRefusal?, val now: Long) : WatchLoanEvent()
     data class ReleaseFailed(val epoch: Long, val reason: LoanRefusal) : WatchLoanEvent()
     data class HandBackAcked(val epoch: Long) : WatchLoanEvent()
+
+    /** The phone did not ack the hand back of loan [epoch] for a while: nobody loops. */
+    data class HandBackLate(val epoch: Long) : WatchLoanEvent()
     data class RevokeReceived(val epoch: Long, val now: Long) : WatchLoanEvent()
     data class OtherController(val now: Long) : WatchLoanEvent()
     data class TakeFailed(val epoch: Long, val now: Long) : WatchLoanEvent()
@@ -357,6 +377,8 @@ sealed class WatchLoanEffect {
     data object SendRecords : WatchLoanEffect()
     data class AlertStopped(val reason: LoanStopReason) : WatchLoanEffect()
     data object ArmNotLooping : WatchLoanEffect()
+    data object ArmHandBackLate : WatchLoanEffect()
+    data object AlertHandBackLate : WatchLoanEffect()
     data object DisarmNotLooping : WatchLoanEffect()
     data object StopEngine : WatchLoanEffect()
 }
@@ -377,5 +399,8 @@ enum class LoanAlert {
     WATCH_STOPPED,
 
     /** The phone could not reach the pump to take it back. */
-    CANT_REACH_PUMP
+    CANT_REACH_PUMP,
+
+    /** The watch ends, and the pump did not come back to the phone yet. */
+    HAND_BACK_LATE
 }

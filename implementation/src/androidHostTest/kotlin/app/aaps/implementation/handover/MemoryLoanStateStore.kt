@@ -9,10 +9,14 @@ internal class MemoryLoanStateStore : LoanStateStore {
     val texts = ConcurrentHashMap<String, String>()
     @Volatile var writable = true
 
+    /** Texts whose name starts with this can not be written. */
+    @Volatile var unwritable: String? = null
+
     override fun read(name: String): LoanStateStore.Read = texts[name]?.let { LoanStateStore.Read.Text(it) } ?: LoanStateStore.Read.Missing
 
     override fun write(name: String, text: String): Boolean {
-        if (writable) texts[name] = text
-        return writable
+        val writes = writable && unwritable?.let { name.startsWith(it) } != true
+        if (writes) texts[name] = text
+        return writes
     }
 }

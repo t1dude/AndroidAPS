@@ -84,12 +84,12 @@ class LoanRecordMergerTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun `a bolus of the pump is stored by its pump id`() = runTest {
-        val bolus = BS(id = 4, timestamp = 1_000L, amount = 1.2, type = BS.Type.NORMAL, iCfg = someICfg, ids = IDs(pumpType = PumpType.OMNIPOD_DASH, pumpSerial = "TEST", pumpId = 99))
+    fun `a bolus of the pump is stored by its pump id, as a new row`() = runTest {
+        val bolus = BS(id = 4, version = 1, timestamp = 1_000L, amount = 1.2, type = BS.Type.NORMAL, iCfg = someICfg, ids = IDs(pumpType = PumpType.OMNIPOD_DASH, pumpSerial = "TEST", pumpId = 99))
 
         merger.merge(batch(boluses = listOf(LoanRecord(4, original = false, bolus))))
 
-        verify(persistenceLayer).syncPumpBolus(bolus.copy(id = 0), BS.Type.NORMAL)
+        verify(persistenceLayer).syncPumpBolus(bolus.copy(id = 0, version = 0), BS.Type.NORMAL)
         verify(persistenceLayer, never()).insertOrUpdateBolus(any(), any(), any(), anyOrNull())
     }
 

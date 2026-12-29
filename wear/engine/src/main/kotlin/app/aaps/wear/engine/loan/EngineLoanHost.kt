@@ -74,7 +74,8 @@ class EngineLoanHost(
     private val iobCobCalculator: IobCobCalculator,
     private val dataHandlerMobile: DataHandlerMobile,
     private val persistenceLayer: PersistenceLayer,
-    private val watchG7Source: WatchG7SourcePlugin
+    private val watchG7Source: WatchG7SourcePlugin,
+    internal val bolusProgress: WatchBolusProgress
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -103,6 +104,7 @@ class EngineLoanHost(
         scope.launch { watchOtherController() }
         scope.launch { dataHandlerMobile.resendData("AAPS on watch: engine started") }
         scope.launch { commandRunner.mirrorBolusProgress(epoch, companion::sendToPhone) }
+        scope.launch { bolusProgress.run(companion::deliverToCompanion) }
         // What the user or the loop did is on the phone a moment later. The first batch tells the phone the watch runs.
         scope.launch { persistenceLayer.observeAnyChange().onStart { emit(emptySet()) }.debounce(CHANGE_WAIT_MS).collect { sendRecords() } }
         // The app stopped during the hand back: made again, the phone takes the same one only once

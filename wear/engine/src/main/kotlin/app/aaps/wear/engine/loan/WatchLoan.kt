@@ -96,7 +96,10 @@ object WatchLoan {
         /** When the watch's own link to the sensor last gave a reading. Null when it gave none. */
         val lastOwnReadingAt: Long?
 
-        /** True when the watch may put the app to sleep and the user can change that. */
+        /**
+         * True when the watch may put the app to sleep, also when it has no setting for it: the loop would then run
+         * late or stop.
+         */
         val batteryRestricted: Boolean
     }
 
@@ -191,15 +194,21 @@ object WatchLoan {
     }
 
     /** The watch's own checks of a start. */
-    private fun startRefusal(): LoanRefusal? {
-        val battery = battery()
-        return when {
-            battery in 0 until MIN_START_BATTERY                                                                   -> LoanRefusal.WATCH_BATTERY_LOW
-            !NotificationManagerCompat.from(context).areNotificationsEnabled()                                     -> LoanRefusal.WATCH_NOTIFICATIONS_OFF
-            checks.batteryRestricted                                                                               -> LoanRefusal.WATCH_BATTERY_RESTRICTED
-            (checks.lastOwnReadingAt ?: 0L) < System.currentTimeMillis() - FRESH_READING_MS                             -> LoanRefusal.WATCH_NO_GLUCOSE
-            else                                                                                                   -> null
-        }
+    private fun startRefusal(): LoanRefusal? = startRefusal(
+        battery = battery(),
+        notificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+        batteryRestricted = checks.batteryRestricted,
+        lastOwnReadingAt = checks.lastOwnReadingAt,
+        now = System.currentTimeMillis()
+    )
+
+    /** Why the watch may not start, null when it may. [battery] is in percent, below 0 when not known. */
+    internal fun startRefusal(battery: Int, notificationsOn: Boolean, batteryRestricted: Boolean, lastOwnReadingAt: Long?, now: Long): LoanRefusal? = when {
+        battery in 0 until MIN_START_BATTERY                -> LoanRefusal.WATCH_BATTERY_LOW
+        !notificationsOn                                    -> LoanRefusal.WATCH_NOTIFICATIONS_OFF
+        batteryRestricted                                   -> LoanRefusal.WATCH_BATTERY_RESTRICTED
+        (lastOwnReadingAt ?: 0L) < now - FRESH_READING_MS   -> LoanRefusal.WATCH_NO_GLUCOSE
+        else                                                -> null
     }
 
     // From the engine

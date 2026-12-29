@@ -382,7 +382,7 @@
     <string name="loan_refusal_watch_battery_low">The battery of the watch is too low.</string>
     <string name="loan_refusal_watch_no_glucose">The watch has no fresh reading of its own from the sensor.</string>
     <string name="loan_refusal_watch_notifications_off">Notifications of AAPS are off on the watch.</string>
-    <string name="loan_refusal_watch_battery_restricted">The watch can put AAPS to sleep. Allow AAPS to run in the background on the watch.</string>
+    <string name="loan_refusal_watch_battery_restricted" comment="Status and Direct to watch are names of screens in the menu of the watch app. Do not translate the command after the last colon.">The watch can put AAPS to sleep, and the loop would stop. On the watch, open Status, then Direct to watch, and allow battery use without limits. If there is no such button, connect the watch to a computer with adb and run this command: adb shell dumpsys deviceidle whitelist +info.nightscout.androidaps</string>
     <string name="loan_refusal_did_not_arrive">The pump did not reach the watch.</string>
     <string name="loan_refusal_release_failed">The pump could not be handed over.</string>
     <string name="loan_refusal_no_answer">The watch did not answer.</string>

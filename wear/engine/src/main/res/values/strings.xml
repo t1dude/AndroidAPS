@@ -46,7 +46,7 @@
     <string name="loan_refusal_watch_battery_low">The watch battery is too low. Charge the watch to 30 % or more.</string>
     <string name="loan_refusal_watch_no_glucose">The watch has no fresh reading of its own from the sensor yet.</string>
     <string name="loan_refusal_watch_notifications_off">AAPS may not show notifications on the watch, so its alarms would not show. Allow them first.</string>
-    <string name="loan_refusal_watch_battery_restricted">The watch may put AAPS to sleep. Allow AAPS to run in the background without limits first.</string>
+    <string name="loan_refusal_watch_battery_restricted" comment="Status and Direct to watch are names of screens in the menu of the watch app">The watch may put AAPS to sleep, and the loop would stop. Open Status, then Direct to watch, and allow battery use without limits. If there is no such button, your watch needs a command from a computer: start from the phone to see it.</string>
     <string name="loan_refusal_not_requesting">The watch did not ask for this, or not any more.</string>
     <string name="loan_refusal_grant_expired">The phone\'s answer came too late. Try again.</string>
     <string name="loan_refusal_grant_unreadable">The phone\'s answer could not be read. Try again.</string>

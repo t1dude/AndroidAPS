@@ -122,7 +122,10 @@ class WatchDirect(
     val isBatteryUnrestricted: Boolean
         get() = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 
-    /** True when the watch may put the app to sleep, and the user can change that. */
+    /**
+     * True when the watch may put the app to sleep, and the user can change that on the watch. For a warning only: a
+     * watch without the setting is not warned about, but can be restricted too, see [isBatteryUnrestricted].
+     */
     val isBatteryRestricted: Boolean get() = canAskForUnrestrictedBattery && !isBatteryUnrestricted
 
     /**

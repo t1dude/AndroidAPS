@@ -88,7 +88,7 @@ class WearApp : Application(), MetroMemberInjector, Configuration.Provider {
         // Direct-to-watch: listens for the phone turning it on, and picks a set-up sensor up again after a restart
         watchDirect.start()
         // AAPS on watch: the engine, built only while the watch has the pump (full app only)
-        WatchEngineHook.install(this, this, rxBus, aapsLogger) { watchDirect.isBatteryRestricted }
+        WatchEngineHook.install(this, this, rxBus, aapsLogger) { !watchDirect.isBatteryUnrestricted }
         // Keeps the pictures of the overview face up to date: the "min ago" in the BG circle and the insulin now line
         glucoseCircleUpdater.start()
         PreferenceManager.getDefaultSharedPreferences(this).registerOnSharedPreferenceChangeListener(preferenceChangeListener)

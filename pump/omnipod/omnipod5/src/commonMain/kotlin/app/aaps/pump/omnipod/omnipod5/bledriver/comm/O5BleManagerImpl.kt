@@ -94,6 +94,13 @@ class O5BleManagerImpl(
         podState.successfulConnections++
     }
 
+    override fun findPairedPod(): String =
+        radio.scanForPairedPod(podState.controllerId ?: throw FailedToConnectException("Missing controllerId, activate the O5 pod first"))
+
+    override fun storeAddressFoundAgain(address: String) {
+        podState.bluetoothAddress = address
+    }
+
     override fun onCommandSent() {
         podState.increaseMessageSequenceNumber()
     }

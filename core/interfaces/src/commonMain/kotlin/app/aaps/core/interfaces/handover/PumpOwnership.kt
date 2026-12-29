@@ -1,7 +1,6 @@
 package app.aaps.core.interfaces.handover
 
 import app.aaps.core.interfaces.queue.Command
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The gate: may this device command the pump now? On the phone that is the saved phone loan state
@@ -16,9 +15,6 @@ interface PumpOwnership {
 
     /** True while this device may command the pump. */
     val mayCommandPump: Boolean
-
-    /** [mayCommandPump] for the UI. */
-    val mayCommandPumpFlow: StateFlow<Boolean>
 
     /**
      * True when [command] may go to the pump. While the pump changes hands the loan itself runs a few commands

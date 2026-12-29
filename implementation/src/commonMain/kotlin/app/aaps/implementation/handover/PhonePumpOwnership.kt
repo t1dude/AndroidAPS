@@ -40,9 +40,6 @@ class PhonePumpOwnership(private val store: LoanStateStore) : PumpOwnership {
 
     val current: PhoneLoanState? get() = _state.value
 
-    private val _mayCommand = MutableStateFlow(_state.value?.mayCommandPump == true)
-    override val mayCommandPumpFlow: StateFlow<Boolean> = _mayCommand.asStateFlow()
-
     override val mayCommandPump: Boolean get() = _state.value?.mayCommandPump == true
 
     private val handOffPasses = AtomicInt(0)
@@ -51,7 +48,6 @@ class PhonePumpOwnership(private val store: LoanStateStore) : PumpOwnership {
     fun save(state: PhoneLoanState): Boolean {
         if (!store.write(LoanStateCodec.PHONE, LoanStateCodec.encode(state))) return false
         _state.value = state
-        _mayCommand.value = state.mayCommandPump
         return true
     }
 

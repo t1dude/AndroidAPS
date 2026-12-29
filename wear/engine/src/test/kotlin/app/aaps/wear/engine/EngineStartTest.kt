@@ -11,7 +11,10 @@ import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.alerts.BgAlert
 import app.aaps.core.interfaces.configuration.ExternalOptions
 import app.aaps.core.interfaces.handover.LoanGrant
+import app.aaps.core.interfaces.handover.LoanLink
 import app.aaps.core.interfaces.handover.LoanRecordBatch
+import app.aaps.core.interfaces.handover.LoanStateCodec
+import app.aaps.core.interfaces.handover.WatchLoanState
 import app.aaps.core.interfaces.di.MetroMemberInjector
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.keys.LongNonKey
@@ -19,6 +22,7 @@ import app.aaps.core.keys.StringNonKey
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.di.CoreObjectsGraph
 import app.aaps.database.di.DatabaseConfig
+import app.aaps.implementation.handover.FileLoanStateStore
 import app.aaps.pump.medtrum.MedtrumPlugin
 import app.aaps.pump.medtrum.comm.enums.MedtrumPumpState
 import app.aaps.pump.medtrum.handover.MedtrumSession
@@ -30,7 +34,9 @@ import app.aaps.core.interfaces.rx.events.EventMobileToWear
 import app.aaps.pump.omnipod.dash.OmnipodDashPumpPlugin
 import app.aaps.pump.omnipod.omnipod5.O5PumpPlugin
 import app.aaps.wear.engine.di.EngineGraph
+import app.aaps.wear.engine.loan.WatchLoan
 import app.aaps.wear.engine.source.WatchG7SourcePlugin
+import app.aaps.shared.tests.AAPSLoggerTest
 import com.google.common.truth.Truth.assertThat
 import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.CoroutineScope
@@ -38,13 +44,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -62,6 +72,19 @@ class EngineStartTest {
     fun setUp() {
         // The engine's start schedules the phone's other workers (running mode expiry), as on the watch
         WorkManagerTestInitHelper.initializeTestWorkManager(RuntimeEnvironment.getApplication())
+    }
+
+    /** The loan state is one for the process: the next test starts without a loan. */
+    @After
+    fun tearDown() = loanState(WatchLoanState.Idle(0))
+
+    /** The saved loan state, read as at the start of the watch app. */
+    private fun loanState(state: WatchLoanState) {
+        val context = RuntimeEnvironment.getApplication()
+        assertThat(FileLoanStateStore(context).write(LoanStateCodec.WATCH, LoanStateCodec.encode(state))).isTrue()
+        val link = mock<LoanLink>()
+        whenever(link.received).thenReturn(emptyFlow())
+        WatchLoan.install(context, "4.0.0-test", send = {}, link = link, engine = mock(), checks = mock(), log = AAPSLoggerTest())
     }
 
     private fun graph(): EngineGraph = createGraphFactory<EngineGraph.Factory>().create(
@@ -126,6 +149,35 @@ class EngineStartTest {
             // No session: a restart, the driver goes on from its own saved state
             assertThat(graph.startEngine(driver)).isTrue()
             assertThat(graph.activePlugin.activePump.selectedActivePump()).isInstanceOf(plugin)
+        }
+    }
+
+    /**
+     * As in a real loan: the watch holds the pump before its engine starts. Found on the watch: the gate asked for
+     * the active pump while the plugin list was being built, so the start threw, with every pump.
+     */
+    @Test
+    fun theEngineStartsWhileTheWatchHoldsThePump() = runBlocking {
+        loanState(WatchLoanState.Holding(epoch = 1, since = System.currentTimeMillis()))
+        val graph = graph()
+
+        assertThat(graph.startEngine(PumpHandover.Driver.MEDTRUM, grant())).isTrue()
+
+        assertThat(graph.config.appInitialized).isTrue()
+        assertThat(graph.pumpOwnership.mayCommandPump).isTrue()
+    }
+
+    /** The same after a restart of the watch app, with each pump. */
+    @Test
+    fun theEngineStartsAgainWhileTheWatchHoldsThePump() = runBlocking {
+        PumpHandover.Driver.entries.forEach { driver ->
+            loanState(WatchLoanState.Holding(epoch = 1, since = System.currentTimeMillis()))
+            val graph = graph()
+
+            assertThat(graph.startEngine(driver)).isTrue()
+
+            assertThat(graph.activePlugin.handoverPump?.handoverDriver).isEqualTo(driver)
+            assertThat(graph.pumpOwnership.mayCommandPump).isTrue()
         }
     }
 

@@ -120,7 +120,6 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
     private var phoneHasPump = true
     private val pumpOwnership = object : PumpOwnership {
         override val mayCommandPump: Boolean get() = phoneHasPump
-        override val mayCommandPumpFlow = MutableStateFlow(true)
         override fun allows(command: Command): Boolean = phoneHasPump
         override suspend fun <T> handOff(block: suspend () -> T): T = block()
     }

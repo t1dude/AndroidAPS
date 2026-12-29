@@ -36,7 +36,7 @@ import kotlinx.serialization.json.Json
  *   changed (a temp target or profile switch the watch ended early).
  * - A record the watch made is stored as a new row; the phone keeps which row it became, by the watch's id,
  *   so a later change of it on the watch changes that row.
- * - Glucose readings go in like a CGM source's: one per time, the phone may have the same one from its own G7.
+ * - Glucose readings go in only where the phone has none: it may have the same one from its own G7, a few seconds off.
  *
  * Everything goes through the phone's normal transactions, so Nightscout gets the new rows from the phone.
  */
@@ -96,7 +96,7 @@ class LoanRecordMerger(
                 persistenceLayer.insertOrUpdateBolusCalculatorResult(bcr.record.copy(id = id)).remember("bcr", bcr, map)
             }
             val readings = batch.glucoseValues.filterNot { it.original }.map { it.record.copy(id = 0) }
-            if (readings.isNotEmpty()) persistenceLayer.insertCgmSourceData(Sources.Wear, readings, emptyList(), null)
+            if (readings.isNotEmpty()) persistenceLayer.insertNewGlucoseValues(Sources.Wear, readings)
             true
         } catch (e: Exception) {
             aapsLogger.error(LTag.DATABASE, "AAPS on watch: a record of batch ${batch.sequence} could not be stored", e)

@@ -74,6 +74,7 @@ import app.aaps.database.transactions.InsertAndCancelCurrentTemporaryTargetTrans
 import app.aaps.database.transactions.InsertBolusWithTempIdTransaction
 import app.aaps.database.transactions.InsertIfNewByTimestampCarbsTransaction
 import app.aaps.database.transactions.InsertIfNewByTimestampTherapyEventTransaction
+import app.aaps.database.transactions.InsertNewGlucoseValuesTransaction
 import app.aaps.database.transactions.InsertOrUpdateApsResultTransaction
 import app.aaps.database.transactions.InsertOrUpdateBolusCalculatorResultTransaction
 import app.aaps.database.transactions.InsertOrUpdateBolusTransaction
@@ -972,6 +973,20 @@ class PersistenceLayerImpl(
             transactionResult
         } catch (e: Exception) {
             aapsLogger.error(LTag.DATABASE, "Error while saving cgm values from ${caller.name}", e)
+            throw e
+        }
+    }
+
+    override suspend fun insertNewGlucoseValues(caller: Sources, glucoseValues: List<GV>): PersistenceLayer.TransactionResult<GV> = withContext(aapsIoDispatcher) {
+        try {
+            val transactionResult = PersistenceLayer.TransactionResult<GV>()
+            repository.runTransactionForResultSuspend(InsertNewGlucoseValuesTransaction(glucoseValues.map { it.toDb() })).forEach {
+                aapsLogger.debug(LTag.DATABASE, "Inserted GlucoseValue from ${caller.name} $it")
+                transactionResult.inserted.add(it.fromDb())
+            }
+            transactionResult
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.DATABASE, "Error while saving new glucose values from ${caller.name}", e)
             throw e
         }
     }

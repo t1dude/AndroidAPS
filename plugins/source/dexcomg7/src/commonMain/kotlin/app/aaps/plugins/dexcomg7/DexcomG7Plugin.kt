@@ -891,16 +891,9 @@ class DexcomG7Plugin(
         }
         val glucoseValues = listOf(DexcomG7Ingest.mapToGv(sample))
         ioScope()?.launch {
-            val result = persistenceLayer.insertCgmSourceData(
-                Sources.DexcomG7,
-                glucoseValues,
-                emptyList(),
-                sensorInsertionTime = null,
-            )
-            aapsLogger.info(
-                LTag.BGSOURCE,
-                "DEXCOM_G7_BG: insert complete — inserted: ${result.inserted.size}, updated: ${result.updated.size}",
-            )
+            // The watch may have brought this reading already (AAPS on watch), a few seconds off
+            val result = persistenceLayer.insertNewGlucoseValues(Sources.DexcomG7, glucoseValues)
+            aapsLogger.info(LTag.BGSOURCE, "DEXCOM_G7_BG: insert complete — inserted: ${result.inserted.size}")
             // Persist the ingest high-water mark so a restart/update can't re-insert this reading,
             // and anchor the production sensor's lifecycle (session start) on first reading.
             store.saveLastIngest(sample.sequence, sample.timestampMs)

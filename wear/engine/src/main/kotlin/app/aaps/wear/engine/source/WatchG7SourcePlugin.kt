@@ -57,11 +57,15 @@ class WatchG7SourcePlugin(
     /** The watch app itself tells the user what its link to the sensor needs. */
     override val attention: StateFlow<CgmAttention?> = MutableStateFlow(null)
 
-    /** Readings from the companion's G7 link, already checked as usable there. */
-    suspend fun store(readings: List<GV>) {
-        if (readings.isEmpty()) return
-        runCatching { persistenceLayer.insertCgmSourceData(Sources.Dexcom, readings, emptyList(), null) }
-            .onSuccess { aapsLogger.debug(LTag.BGSOURCE, "Watch G7: stored ${readings.size} readings, newest ${readings.maxOf { it.timestamp }}") }
+    /**
+     * Readings from the companion's G7 link, already checked as usable there. The sensor sends its last three hours
+     * at each connection: only what the engine does not have yet, also from the phone, is stored and returned.
+     */
+    suspend fun store(readings: List<GV>): List<GV> {
+        if (readings.isEmpty()) return emptyList()
+        return runCatching { persistenceLayer.insertNewGlucoseValues(Sources.Dexcom, readings).inserted }
+            .onSuccess { new -> if (new.isNotEmpty()) aapsLogger.debug(LTag.BGSOURCE, "Watch G7: stored ${new.size} readings, newest ${new.maxOf { it.timestamp }}") }
             .onFailure { aapsLogger.error(LTag.BGSOURCE, "Watch G7: storing readings failed", it) }
+            .getOrDefault(emptyList())
     }
 }

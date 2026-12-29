@@ -72,6 +72,7 @@ class DexcomG7SensorAgeRepairTest : TestBase() {
         setBuildField("MODEL", "Pixel")
         whenever(context.applicationContext).thenReturn(context)
         whenever(context.getSharedPreferences(PRODUCTION_PREFS, Context.MODE_PRIVATE)).thenReturn(prefs)
+        whenever(persistenceLayer.insertNewGlucoseValues(any(), any())).thenReturn(PersistenceLayer.TransactionResult())
         whenever(persistenceLayer.insertCgmSourceData(any(), any(), any(), anyOrNull())).thenAnswer { invocation ->
             val result = PersistenceLayer.TransactionResult<GV>()
             val stamp = invocation.arguments[3] as Long?
@@ -251,7 +252,7 @@ class DexcomG7SensorAgeRepairTest : TestBase() {
 
         ingest(sample)
 
-        verify(persistenceLayer, timeout(2_000L)).insertCgmSourceData(any(), any(), any(), eq(null))
+        verify(persistenceLayer, timeout(2_000L)).insertNewGlucoseValues(any(), any())
         assertThat(awaitSessionStart()).isEqualTo(auto)
     }
 

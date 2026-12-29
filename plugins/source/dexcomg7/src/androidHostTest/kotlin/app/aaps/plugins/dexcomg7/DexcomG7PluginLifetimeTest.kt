@@ -114,7 +114,7 @@ class DexcomG7PluginLifetimeTest : TestBase() {
     fun `a database write still waiting is cancelled by onStop`() = runTest {
         // The write of a reading never returns, so only onStop can end it. The watchdog is not
         // involved here: onStop cancels the watchdog on its own, this checks the rest of the work.
-        whenever(persistenceLayer.insertCgmSourceData(any(), any(), any(), anyOrNull())).doSuspendableAnswer { awaitCancellation() }
+        whenever(persistenceLayer.insertNewGlucoseValues(any(), any())).doSuspendableAnswer { awaitCancellation() }
         plugin.onStart()
         plugin.onGlucose(G7GlucoseSample(mgdl = 120.0, timestampMs = System.currentTimeMillis(), sequence = 900_001L))
         assertThat(plugin.hasRunningWork()).isTrue()

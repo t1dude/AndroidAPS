@@ -580,6 +580,16 @@ interface PersistenceLayer {
     suspend fun insertCgmSourceData(caller: Sources, glucoseValues: List<GV>, calibrations: List<Calibration>, sensorInsertionTime: Long?): TransactionResult<GV>
 
     /**
+     * Inserts the readings that are not stored yet. A reading less than a minute from a stored one is the same reading
+     * (from the sensor's history, or from the other device) and is left out.
+     *
+     * @param caller Source of the readings
+     * @param glucoseValues Readings
+     * @return List of inserted records
+     */
+    suspend fun insertNewGlucoseValues(caller: Sources, glucoseValues: List<GV>): TransactionResult<GV>
+
+    /**
      * Update NS id' in database
      *
      * @param glucoseValues records containing NS id'

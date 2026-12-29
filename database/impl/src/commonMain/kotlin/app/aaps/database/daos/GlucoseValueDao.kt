@@ -32,6 +32,10 @@ internal interface GlucoseValueDao : TraceableDao<GlucoseValue> {
     @Query("SELECT * FROM $TABLE_GLUCOSE_VALUES WHERE (timestamp = :timestamp) AND (sourceSensor = :sourceSensor) AND (referenceId IS NULL)")
     suspend fun findByTimestampAndSensor(timestamp: Long, sourceSensor: GlucoseValue.SourceSensor): GlucoseValue?
 
+    /** Any current reading from [start] to [end], also one the user deleted. */
+    @Query("SELECT * FROM $TABLE_GLUCOSE_VALUES WHERE (timestamp BETWEEN :start AND :end) AND (referenceId IS NULL) LIMIT 1")
+    suspend fun findAnyBetween(start: Long, end: Long): GlucoseValue?
+
     @Query("SELECT * FROM $TABLE_GLUCOSE_VALUES WHERE (timestamp >= :timestamp) AND (isValid = 1) AND (+referenceId IS NULL) AND (value >= 39) ORDER BY timestamp ASC")
     suspend fun compatGetBgReadingsDataFromTime(timestamp: Long): List<GlucoseValue>
 

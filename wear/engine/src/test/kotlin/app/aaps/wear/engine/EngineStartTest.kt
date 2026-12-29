@@ -8,10 +8,13 @@ import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.pump.defs.PumpType
+import app.aaps.core.data.ue.Action
+import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.alerts.BgAlert
 import app.aaps.core.interfaces.configuration.ExternalOptions
 import app.aaps.core.interfaces.handover.LoanGrant
 import app.aaps.core.interfaces.handover.LoanLink
+import app.aaps.core.interfaces.handover.LoanRecord
 import app.aaps.core.interfaces.handover.LoanRecordBatch
 import app.aaps.core.interfaces.handover.LoanStateCodec
 import app.aaps.core.interfaces.handover.WatchLoanState
@@ -23,6 +26,7 @@ import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.di.CoreObjectsGraph
 import app.aaps.database.di.DatabaseConfig
 import app.aaps.implementation.handover.FileLoanStateStore
+import app.aaps.implementation.handover.LoanRecordMerger
 import app.aaps.pump.medtrum.MedtrumPlugin
 import app.aaps.pump.medtrum.comm.enums.MedtrumPumpState
 import app.aaps.pump.medtrum.handover.MedtrumSession
@@ -43,6 +47,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -118,6 +123,74 @@ class EngineStartTest {
         assertThat(shadowOf(alarmManager).scheduledAlarms).isNotEmpty()
         assertThat(WorkManager.getInstance(RuntimeEnvironment.getApplication()).getWorkInfosForUniqueWork("KeepAlive").get()).isEmpty()
     }
+
+    /**
+     * Found on the watch: the sensor sends its last three hours again at each connection, a few seconds off the
+     * phone's readings and the watch's own. All were stored a second time, and AAPS went to low glucose suspend
+     * because of doubled readings.
+     */
+    @Test
+    fun aReadingIsStoredOnceOnTheWatch() = runBlocking {
+        val graph = graph()
+        val now = System.currentTimeMillis()
+        val fromPhone = (1..36).filter { it != 10 }.map { reading(now - it * FIVE_MINUTES) }
+        val history = LoanRecordBatch(epoch = 1, sequence = 0, createdAt = 0, glucoseValues = fromPhone.mapIndexed { i, gv -> LoanRecord(i + 1L, original = true, gv.copy(id = i + 1L)) })
+        assertThat(graph.startEngine(PumpHandover.Driver.MEDTRUM, grant(history = history))).isTrue()
+        val source = graph.activePlugin.activeBgSource as WatchG7SourcePlugin
+
+        source.store(listOf(reading(now)))
+        val fromSensorHistory = (0..35).flatMap { source.store(listOf(reading(now - it * FIVE_MINUTES + 4_000))) }
+
+        // Only the one the phone had missed
+        assertThat(fromSensorHistory.map { it.timestamp }).containsExactly(now - 10 * FIVE_MINUTES + 4_000)
+        val stored = graph.persistenceLayer.getBgReadingsDataFromTimeToTime(now - 37 * FIVE_MINUTES, now + FIVE_MINUTES, ascending = true)
+        assertThat(stored).hasSize(37)
+        assertThat(stored.zipWithNext { a, b -> b.timestamp - a.timestamp }.min()).isGreaterThan(60_000L)
+    }
+
+    /** The phone's side: the watch's copy of a reading and the phone's own, in either order, are one reading. */
+    @Test
+    fun aReadingOfBothDevicesIsStoredOnceOnThePhone() = runBlocking {
+        val graph = graph()
+        val persistenceLayer = graph.persistenceLayer
+        val merger = LoanRecordMerger(persistenceLayer, FileLoanStateStore(RuntimeEnvironment.getApplication()), AAPSLoggerTest())
+        val now = System.currentTimeMillis()
+        fun fromWatch(sequence: Long, at: Long) = LoanRecordBatch(epoch = 1, sequence = sequence, createdAt = 0, glucoseValues = listOf(LoanRecord(sequence, original = false, reading(at))))
+
+        persistenceLayer.insertNewGlucoseValues(Sources.DexcomG7, listOf(reading(now - 2 * FIVE_MINUTES)))
+        assertThat(merger.merge(fromWatch(1, now - 2 * FIVE_MINUTES - 390))).isTrue()
+        assertThat(merger.merge(fromWatch(2, now - FIVE_MINUTES))).isTrue()
+        persistenceLayer.insertNewGlucoseValues(Sources.DexcomG7, listOf(reading(now - FIVE_MINUTES + 390)))
+        // Only the watch heard this one
+        assertThat(merger.merge(fromWatch(3, now))).isTrue()
+
+        val stored = persistenceLayer.getBgReadingsDataFromTimeToTime(now - 3 * FIVE_MINUTES, now + FIVE_MINUTES, ascending = true)
+        assertThat(stored.map { it.timestamp }).containsExactly(now - 2 * FIVE_MINUTES, now - FIVE_MINUTES, now).inOrder()
+    }
+
+    /** Both devices' copies at the same moment: still one. */
+    @Test
+    fun twoCopiesAtTheSameMomentAreOneReading() = runBlocking {
+        val persistenceLayer = graph().persistenceLayer
+        val now = System.currentTimeMillis()
+
+        (0 until 20).map { async(Dispatchers.Default) { persistenceLayer.insertNewGlucoseValues(Sources.Wear, listOf(reading(now + it * 100L))) } }.awaitAll()
+
+        assertThat(persistenceLayer.getBgReadingsDataFromTimeToTime(now - FIVE_MINUTES, now + FIVE_MINUTES, ascending = true)).hasSize(1)
+    }
+
+    /** A reading the user deleted does not come back with the sensor's history. */
+    @Test
+    fun aDeletedReadingStaysDeleted() = runBlocking {
+        val persistenceLayer = graph().persistenceLayer
+        val now = System.currentTimeMillis()
+        val stored = persistenceLayer.insertNewGlucoseValues(Sources.DexcomG7, listOf(reading(now))).inserted.single()
+        persistenceLayer.invalidateGlucoseValue(stored.id, Action.BG_REMOVED, Sources.BgFragment, null, emptyList())
+
+        assertThat(persistenceLayer.insertNewGlucoseValues(Sources.DexcomG7, listOf(reading(now + 4_000))).inserted).isEmpty()
+    }
+
+    private fun reading(at: Long) = GV(timestamp = at, value = 110.0, raw = null, noise = null, trendArrow = TrendArrow.FLAT, sourceSensor = SourceSensor.DEXCOM_G7)
 
     /** The urgent low alarm exists only for a source that reads the sensor itself, as the watch does. */
     @Test
@@ -317,5 +390,10 @@ class EngineStartTest {
         // The pump is the grant's, and the glucose source the watch's G7
         assertThat(graph.activePlugin.activePump.selectedActivePump()).isInstanceOf(MedtrumPlugin::class.java)
         assertThat(graph.activePlugin.activeBgSource).isInstanceOf(WatchG7SourcePlugin::class.java)
+    }
+
+    private companion object {
+
+        const val FIVE_MINUTES = 5 * 60_000L
     }
 }

@@ -109,10 +109,8 @@ object WatchEngine : WatchLoan.Engine {
         val graph = graph ?: return
         graph.appScope.launch {
             readingMutex.withLock {
-                val new = readings.filter { stored.add(it.timestamp) }
-                while (stored.size > MAX_STORED) stored.remove(stored.first())
+                val new = graph.watchG7Source.store(readings)
                 if (new.isEmpty()) return@withLock
-                graph.watchG7Source.store(new)
                 val newest = new.maxOf { it.timestamp }
                 if (newest <= newestReading) return@withLock
                 newestReading = newest
@@ -123,7 +121,6 @@ object WatchEngine : WatchLoan.Engine {
     }
 
     private val readingMutex = Mutex()
-    private val stored = LinkedHashSet<Long>()
     private var newestReading = 0L
 
     /** The alarm of the keep alive: no CGM reading for a while (see [EngineKeepAlive]). */
@@ -311,9 +308,6 @@ object WatchEngine : WatchLoan.Engine {
     private const val KEY_DRIVER = "loan_driver"
     private const val RESTART_DELAY_MS = 2_000L
     private const val STOP_RESTART_DELAY_MS = 5_000L
-
-    /** The sensor sends 3 hours of readings, 36. */
-    private const val MAX_STORED = 200
 
     private val startMutex = Mutex()
     @Volatile private var started = false

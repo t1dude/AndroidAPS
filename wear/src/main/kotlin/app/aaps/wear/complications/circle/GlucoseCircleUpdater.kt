@@ -15,6 +15,8 @@ import app.aaps.wear.complications.cwf.CwfComplicationUpdater
 import app.aaps.wear.complications.cwf.CwfFaceComplication
 import app.aaps.wear.data.ComplicationDataRepository
 import app.aaps.wear.di.WearScope
+import app.aaps.wear.handover.WatchEngineHook
+import app.aaps.wear.handover.WatchLooping
 import app.aaps.wear.interaction.utils.Constants
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -86,6 +88,21 @@ class GlucoseCircleUpdater(
         ComplicationDataSourceUpdateRequester.create(context, ComponentName(context, OverviewCobComplication::class.java))
     }
 
+    private val watchLoop by lazy {
+        ComplicationDataSourceUpdateRequester.create(context, ComponentName(context, WatchLoopComplication::class.java))
+    }
+
+    /** What the watch symbol showed when it was last asked for */
+    @Volatile private var askedLooping: WatchLooping? = null
+
+    /** Also while the watch is dimmed: no data comes when the watch stops to loop, and the symbol must not stay green. */
+    private fun askWhenLoopingChanged() {
+        val looping = WatchEngineHook.looping(System.currentTimeMillis())
+        if (looping == askedLooping) return
+        askedLooping = looping
+        watchLoop.requestUpdateAll()
+    }
+
     /** Whether IOB and COB were asked for since the data from the phone got old, so it is done once */
     private var askedSinceNoSync = false
 
@@ -124,6 +141,7 @@ class GlucoseCircleUpdater(
         tickJob?.cancel()
         tickJob = scope.launch {
             while (true) {
+                askWhenLoopingChanged()
                 if (!hasDemand()) {
                     delay(IDLE_POLL_MS)
                     continue

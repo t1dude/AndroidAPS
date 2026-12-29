@@ -443,6 +443,8 @@ class WatchDirect(
         if (!WatchDirectReadings.addsNothing(bg, data.bgData, data.graphData.entries)) dataHandler.showSensorReadings(bg)
         if (bg.timeStamp > (latestReadingAt ?: 0L)) {
             latestReadingAt = bg.timeStamp
+            // Not for the older readings of the sensor's history: they are not the one on the face
+            if (bg.timeStamp > data.bgData.timeStamp - WatchDirectReadings.SAME_READING_MS) dataHandler.markOwnReading(bg.timeStamp)
             // For the watch's own screen only. Not sent to the phone: its next status carries it.
             _status.value = describe()
             checkLow(bg)

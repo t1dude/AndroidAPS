@@ -133,6 +133,15 @@ class ComplicationDataRepository(
         }
     }
 
+    /** The watch took the reading of [timestamp] from the sensor itself. The phone's copy of it may be the one shown. */
+    suspend fun markOwnReading(timestamp: Long) {
+        try {
+            dataStore.updateData { it.copy(ownReadingTimestamp = maxOf(it.ownReadingTimestamp, timestamp)) }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.WEAR, "Failed to mark own reading", e)
+        }
+    }
+
     /** What the faces show right now. */
     suspend fun current(): ComplicationData = complicationData.first()
 

@@ -130,6 +130,17 @@ class GlucoseCircleTest {
     }
 
     @Test
+    fun `the sensor dot shows when the watch took the shown reading itself, also with the phone's copy on the face`() {
+        fun direct(ownReadingAt: Long) = GlucoseCircleComplication.ringInput(store().copy(ownReadingTimestamp = ownReadingAt), modeKnown = true).direct
+
+        assertThat(direct(ownReadingAt = 1_000_000)).isTrue()
+        assertThat(direct(ownReadingAt = 1_002_000)).isTrue()
+        // The watch missed this reading: its own newest is the one before
+        assertThat(direct(ownReadingAt = 700_000)).isFalse()
+        assertThat(direct(ownReadingAt = 0L)).isFalse()
+    }
+
+    @Test
     fun `a reading older than 12 minutes is old, awake and on the always-on screen`() {
         val taken = 1_000_000_000L
 

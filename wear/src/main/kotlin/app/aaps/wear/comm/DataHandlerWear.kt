@@ -58,6 +58,7 @@ import app.aaps.wear.complications.TargetComplication
 import app.aaps.wear.complications.UploaderBatteryComplication
 import app.aaps.wear.complications.circle.GlucoseCircleAmbientComplication
 import app.aaps.wear.complications.circle.GlucoseCircleComplication
+import app.aaps.wear.complications.circle.WatchLoopComplication
 import app.aaps.wear.data.ComplicationDataRepository
 import app.aaps.wear.di.WearScope
 import app.aaps.wear.eatreminder.EatReminderWatch
@@ -139,6 +140,16 @@ class DataHandlerWear(
             triggerComplicationUpdates()
             TileService.getUpdater(context).requestUpdate(BgGraphTileService::class.java)
             LocalBroadcastManager.getInstance(context).sendBroadcast(Intent(DataLayerListenerServiceWear.INTENT_NEW_DATA))
+        }
+    }
+
+    /** The watch took the reading of [timestamp] from the sensor itself: the overview face marks it. */
+    fun markOwnReading(timestamp: Long) {
+        dataStoreScope.launch {
+            complicationDataRepository.markOwnReading(timestamp)
+            listOf(GlucoseCircleComplication::class.java, GlucoseCircleAmbientComplication::class.java).forEach {
+                ComplicationDataSourceUpdateRequester.create(context, ComponentName(context, it)).requestUpdateAll()
+            }
         }
     }
 
@@ -498,6 +509,7 @@ class DataHandlerWear(
             // Overview face: the BG circle picture, its ambient reading and insulin now
             GlucoseCircleComplication::class.java,
             GlucoseCircleAmbientComplication::class.java,
+            WatchLoopComplication::class.java,
             InsulinNowComplication::class.java,
             OverviewIobComplication::class.java,
             OverviewCobComplication::class.java,

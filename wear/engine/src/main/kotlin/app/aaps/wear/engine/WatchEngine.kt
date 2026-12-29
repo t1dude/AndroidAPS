@@ -25,6 +25,7 @@ import app.aaps.database.di.DatabaseConfig
 import app.aaps.plugins.sync.wear.loan.WearLoanLink
 import app.aaps.wear.engine.di.EngineBindings
 import app.aaps.wear.engine.di.EngineGraph
+import app.aaps.wear.engine.loan.EngineLoanHost
 import app.aaps.wear.engine.loan.LoanWatchActivity
 import app.aaps.wear.engine.loan.WatchLoan
 import dev.zacsweers.metro.MembersInjector
@@ -83,6 +84,9 @@ object WatchEngine : WatchLoan.Engine {
 
     /** True while the engine runs: the companion then sends the watch's actions to it, not to the phone. */
     fun isRunning(): Boolean = started
+
+    /** When the engine last looped well in this loan, 0 if not yet. Also right while the engine does not run. */
+    fun lastGoodLoopAt(): Long = EngineLoanHost.lastGoodLoopAt(context)
 
     /** The engine's screen, for the companion's menu. */
     fun screenIntent(context: Context): Intent = Intent(context, LoanWatchActivity::class.java)

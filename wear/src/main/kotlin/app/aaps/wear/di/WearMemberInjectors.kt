@@ -19,6 +19,7 @@ import app.aaps.wear.complications.ComplicationTapActivity
 import app.aaps.wear.complications.CwfAmbientBgComplication
 import app.aaps.wear.complications.circle.GlucoseCircleAmbientComplication
 import app.aaps.wear.complications.circle.GlucoseCircleComplication
+import app.aaps.wear.complications.circle.WatchLoopComplication
 import app.aaps.wear.complications.CwfAmbientStatusComplication
 import app.aaps.wear.complications.CwfImageComplication
 import app.aaps.wear.complications.InsulinNowComplication
@@ -351,6 +352,12 @@ object WearMemberInjectors {
     @IntoMap
     @ClassKey(IobIconComplication::class)
     fun bindIobIconComplication(injector: MembersInjector<IobIconComplication>): MembersInjector<*> = injector
+
+    @Provides
+    @FeatureMemberInjectors
+    @IntoMap
+    @ClassKey(WatchLoopComplication::class)
+    fun bindWatchLoopComplication(injector: MembersInjector<WatchLoopComplication>): MembersInjector<*> = injector
 
     @Provides
     @FeatureMemberInjectors

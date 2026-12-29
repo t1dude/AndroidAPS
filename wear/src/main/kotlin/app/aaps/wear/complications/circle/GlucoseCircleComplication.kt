@@ -19,6 +19,7 @@ import app.aaps.wear.complications.RunningModeComplication
 import app.aaps.wear.data.ComplicationData as ComplicationStore
 import app.aaps.wear.interaction.activities.bgColor
 import app.aaps.wear.interaction.utils.Constants
+import app.aaps.wear.watchdirect.WatchDirectReadings
 
 /**
  * The overview's glucose circle as a picture, for the overview face. Watch Face Format cannot
@@ -70,7 +71,8 @@ class GlucoseCircleComplication : ModernBaseComplicationProviderService() {
                 hasBg = bg.timeStamp != 0L,
                 deltaText = "",
                 mode = shownMode(data.statusData.loopMode, modeKnown),
-                smbState = shownSmbState(data.statusData.smbState, modeKnown)
+                smbState = shownSmbState(data.statusData.smbState, modeKnown),
+                direct = WatchDirectReadings.cameDirect(bg, data.ownReadingTimestamp)
             )
         }
 

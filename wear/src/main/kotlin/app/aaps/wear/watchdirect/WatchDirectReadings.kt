@@ -128,6 +128,13 @@ object WatchDirectReadings {
     }
 
     /**
+     * True when this watch took the [shown] reading from the sensor itself, the newest one at [ownReadingAt]. The
+     * phone's copy of the same reading counts too: [choose] prefers it, and the watch's own link still works.
+     */
+    fun cameDirect(shown: EventData.SingleBg, ownReadingAt: Long): Boolean =
+        shown.timeStamp > 0L && (shown.fromSensor || abs(shown.timeStamp - ownReadingAt) < SAME_READING_MS)
+
+    /**
      * True when storing [reading], one of the watch's own, would change nothing: the value on the
      * face ([shown]) is as new, and [graph] already has a reading of that time.
      *

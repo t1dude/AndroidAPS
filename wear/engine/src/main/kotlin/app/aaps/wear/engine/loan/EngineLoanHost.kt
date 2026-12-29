@@ -86,7 +86,7 @@ class EngineLoanHost(
     private var batteryCritical = false
 
     /** When the engine last looped well: for the resume check after a restart. */
-    val lastGoodLoopAt: Long get() = state.getLong(KEY_LAST_LOOP, 0L)
+    val lastGoodLoopAt: Long get() = lastGoodLoopAt(context)
 
     /** At the engine's start. [history] is the grant's, right after a grant: the records start after it. */
     @OptIn(FlowPreview::class)
@@ -271,6 +271,9 @@ class EngineLoanHost(
     }
 
     companion object {
+
+        fun lastGoodLoopAt(context: Context): Long =
+            context.getSharedPreferences(STATE_FILE, Context.MODE_PRIVATE).getLong(KEY_LAST_LOOP, 0L)
 
         private const val STATE_FILE = "aaps_loan_host"
         private const val KEY_LAST_LOOP = "last_loop"

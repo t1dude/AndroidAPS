@@ -24,6 +24,8 @@ object WatchEngineHook {
 
     fun isEngineRunning(): Boolean = false
 
+    fun looping(now: Long): WatchLooping = WatchLooping.OFF
+
     /** The watch's messages go to the phone. */
     fun routesToEngine(data: EventData): Boolean = false
 

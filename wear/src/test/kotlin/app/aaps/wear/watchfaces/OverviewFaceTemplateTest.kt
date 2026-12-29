@@ -3,6 +3,7 @@ package app.aaps.wear.watchfaces
 import app.aaps.wear.complications.InsulinNowRenderer
 import app.aaps.wear.complications.OverviewFace
 import app.aaps.wear.complications.circle.GlucoseCircleComplication
+import app.aaps.wear.complications.circle.WatchLoopRenderer
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 import org.w3c.dom.Document
@@ -44,6 +45,16 @@ class OverviewFaceTemplateTest {
 
         assertThat(slot.getAttribute("width").toFloat()).isEqualTo(GlucoseCircleComplication.SLOT_WIDTH)
         assertThat(slot.getAttribute("height").toFloat()).isEqualTo(GlucoseCircleComplication.SLOT_WIDTH)
+    }
+
+    @Test
+    fun `the running mode slot has the size of the watch symbol's picture`() {
+        val slot = slot("RunningMode")
+
+        assertThat(slot.getAttribute("width").toFloat()).isEqualTo(WatchLoopRenderer.WIDTH)
+        assertThat(slot.getAttribute("height").toFloat()).isEqualTo(WatchLoopRenderer.HEIGHT)
+        // The symbol must be seen
+        assertThat(slot.hasAttribute("alpha")).isFalse()
     }
 
     @Test

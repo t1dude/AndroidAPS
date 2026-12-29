@@ -136,7 +136,9 @@ data class ComplicationData(
     // phone that is away from the sensor but reaches the watch over Wi-Fi or LTE keeps sending its
     // old reading and its old status again.
     // Keep new fields at the END of this class: the ProtoBuf wire format numbers fields by declaration order.
-    val phoneReadingTimestamp: Long = 0L
+    val phoneReadingTimestamp: Long = 0L,
+    // The time of the newest glucose reading this watch took from the sensor itself. 0 = none yet.
+    val ownReadingTimestamp: Long = 0L
 )
 
 /**

@@ -44,7 +44,9 @@ data class GlucoseCircleInput(
     /** The running mode, drawn as the arrow in the left of the ring; null or UNKNOWN: no arrow, the ring is whole */
     val mode: LoopStatusData.LoopMode? = null,
     /** SMB as the overview shows it; drawn only in the normal closed loop */
-    val smbState: SmbState = SmbState.OFF
+    val smbState: SmbState = SmbState.OFF,
+    /** The watch took the reading from the sensor itself: a dot before the delta */
+    val direct: Boolean = false
 )
 
 /**
@@ -95,6 +97,16 @@ object GlucoseCircleRenderer {
     const val SMALL_SP = 17f
     const val LINE_GAP_DP = -4f
     const val LIFT_DP = 2f
+
+    /** The sensor dot: its middle from the delta, the dot, and the ring around it */
+    private const val DOT_GAP_DP = 8.5f
+    private const val DOT_RADIUS_DP = 2.4f
+    private const val DOT_RING_RADIUS_DP = 4.6f
+    private const val DOT_RING_WIDTH_DP = 1.2f
+
+    /** The middle of a digit over its baseline, as a share of the text size */
+    private const val DIGIT_MIDDLE = 0.36f
+    @ColorInt private const val DOT_COLOR = 0xFFFFFFFF.toInt()
 
     /** The share of the hole inside the ring the BG value may take */
     const val VALUE_MAX_SHARE = 0.78f
@@ -206,9 +218,21 @@ object GlucoseCircleRenderer {
         val gap = LINE_GAP_DP * unit
         val top = centre - (2 * smallHeight + valueHeight + 2 * gap) / 2f - LIFT_DP * unit
         if (input.deltaText.isNotEmpty()) canvas.drawText(input.deltaText, centre, top - small.ascent(), small)
+        if (input.direct) {
+            val beside = if (input.deltaText.isEmpty()) 0f else small.measureText(input.deltaText) / 2f + DOT_GAP_DP * unit
+            drawSensorDot(canvas, centre - beside, top - small.ascent() - DIGIT_MIDDLE * small.textSize, unit)
+        }
         // A value that shrank stays in the middle of its line
         val valueMiddle = top + smallHeight + gap + valueHeight / 2f
         if (withValue) canvas.drawText(input.bgText, centre, valueMiddle - (value.ascent() + value.descent()) / 2f, value)
+    }
+
+    private fun drawSensorDot(canvas: Canvas, x: Float, y: Float, unit: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = DOT_COLOR }
+        canvas.drawCircle(x, y, DOT_RADIUS_DP * unit, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = DOT_RING_WIDTH_DP * unit
+        canvas.drawCircle(x, y, DOT_RING_RADIUS_DP * unit, paint)
     }
 
     private fun textPaint(sizePx: Float, @ColorInt colour: Int, bold: Boolean) = Paint(Paint.ANTI_ALIAS_FLAG).apply {

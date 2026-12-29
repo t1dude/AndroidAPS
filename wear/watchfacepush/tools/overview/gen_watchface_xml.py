@@ -51,8 +51,9 @@ AGE_COLOR = "#ffcac4d0"
 # that is true.
 AGE_SMALLER = ((11, 23), (9, 26))
 
-# The tap area over the running-mode arrow and the SMB mark, on the left of the ring (140° to 215° at 59 units)
-MODE_X, MODE_Y, MODE_W, MODE_H = 104, 122, 58, 152
+# The tap area over the running-mode arrow and the SMB mark, on the left of the ring (140° to 215° at 59 units), and
+# left of the arrow the watch symbol. WatchLoopRenderer.WIDTH, HEIGHT
+MODE_X, MODE_Y, MODE_W, MODE_H = 62, 122, 100, 152
 
 # The rows under the circle
 ROW_Y = 306
@@ -513,25 +514,26 @@ def face():
             <Complication type="EMPTY" />
         </ComplicationSlot>
 
-        <!-- The running-mode arrow opens the running mode, as a tap on it does on the phone. Invisible: the arrow
-             is in the circle picture. After the circle's slots, so it gets the tap there. -->
+        <!-- The running-mode arrow opens the running mode, as a tap on it does on the phone: the arrow is in the
+             circle picture. The picture of this slot is the watch symbol, left of the arrow, while the watch does the
+             looping (AAPS on watch), and else empty. After the circle's slots, so it gets the tap there. -->
         <ComplicationSlot
             name="RunningMode"
-            slotId="8"
+            slotId="7"
             displayName="Running mode"
             isCustomizable="FALSE"
-            supportedTypes="MONOCHROMATIC_IMAGE EMPTY"
-            alpha="0"
+            supportedTypes="SMALL_IMAGE EMPTY"
             x="{MODE_X}" y="{MODE_Y}" width="{MODE_W}" height="{MODE_H}">
             <DefaultProviderPolicy
-                primaryProvider="{PROVIDER}RunningModeComplication"
-                primaryProviderType="MONOCHROMATIC_IMAGE"
+                primaryProvider="{PROVIDER}circle.WatchLoopComplication"
+                primaryProviderType="SMALL_IMAGE"
                 defaultSystemProvider="EMPTY"
                 defaultSystemProviderType="EMPTY" />
             <BoundingBox x="0" y="0" width="{MODE_W}" height="{MODE_H}" />
-            <Complication type="MONOCHROMATIC_IMAGE">
-                <PartImage x="0" y="0" width="{MODE_W}" height="{MODE_W}">
-                    <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+            <Complication type="SMALL_IMAGE">
+                <PartImage x="0" y="0" width="{MODE_W}" height="{MODE_H}">
+                    <Variant mode="AMBIENT" target="alpha" value="200" />
+                    <Image resource="[COMPLICATION.SMALL_IMAGE]" />
                 </PartImage>
             </Complication>
             <Complication type="EMPTY" />

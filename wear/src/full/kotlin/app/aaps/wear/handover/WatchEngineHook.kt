@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.work.WorkerFactory
 import app.aaps.core.data.model.GV
 import app.aaps.core.interfaces.di.MetroMemberInjector
+import app.aaps.core.interfaces.handover.WatchLoanState
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventWearToMobile
@@ -70,6 +71,15 @@ object WatchEngineHook {
 
     /** True while the watch has the pump and loops. */
     fun isEngineRunning(): Boolean = WatchEngine.isRunning()
+
+    /** What the watch face shows about the loop of this watch. A stopped loan is late at once: then nobody loops. */
+    fun looping(now: Long): WatchLooping = when (val state = WatchLoan.state.value) {
+        is WatchLoanState.Holding    -> WatchLooping.of(WatchEngine.lastGoodLoopAt(), state.since, now)
+        is WatchLoanState.Returning  -> WatchLooping.of(WatchEngine.lastGoodLoopAt(), state.since, now)
+        is WatchLoanState.Stopped    -> WatchLooping.LATE
+        is WatchLoanState.Idle,
+        is WatchLoanState.Requesting -> WatchLooping.OFF
+    }
 
     /**
      * True when [data], which the watch app sends to the phone, goes to the engine instead. That is everything while

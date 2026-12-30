@@ -21,12 +21,12 @@ object WatchLogSender {
     fun requestedFiles(path: String): Int? =
         if (path.startsWith("${WatchLogs.CHANNEL_PATH}/")) path.substringAfterLast('/').toIntOrNull()?.coerceIn(1, MAX_FILES) else null
 
-    /** The file in use, then the older ones from new to old. */
-    fun newestLogs(directory: File, amount: Int): List<File> =
+    /** The file in use, then the older ones from new to old: [amount] files, and all that were written to after [since]. */
+    fun newestLogs(directory: File, amount: Int, since: Long): List<File> =
         directory.listFiles { file -> file.name.startsWith("AndroidAPS") && (file.name.endsWith(".log") || file.name.endsWith(".zip")) }
             .orEmpty()
             .sortedWith(compareByDescending<File> { it.name.endsWith(".log") }.thenByDescending { it.name })
-            .take(amount)
+            .filterIndexed { index, file -> index < amount || file.lastModified() >= since }
 
     fun write(files: List<File>, out: OutputStream) = ZipOutputStream(out.buffered()).use { zip ->
         files.forEach { file ->

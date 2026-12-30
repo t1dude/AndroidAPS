@@ -43,6 +43,16 @@ class MaintenanceImplTest : TestBaseWithProfile() {
         assertThat(logs).hasSize(4)
     }
 
+    @Test fun `all logs of the last 24 hours are sent, also above the number the user set`() {
+        whenever(loggerUtils.logDirectory).thenReturn(folder.path)
+        val hour = 60 * 60 * 1000L
+        listOf("AndroidAPS.log" to 0L, "AndroidAPS.2.zip" to 5L, "AndroidAPS.1.zip" to 23L, "AndroidAPS.0.zip" to 25L)
+            .forEach { (name, hours) -> File(folder, name).apply { writeText("x") }.setLastModified(dateUtil.now() - hours * hour) }
+
+        assertThat(sut.logsToSend(1).map { it.name }).containsExactly("AndroidAPS.log", "AndroidAPS.2.zip", "AndroidAPS.1.zip")
+        assertThat(sut.logsToSend(4)).hasSize(4)
+    }
+
     @Test fun `the logs of the watch are not counted as the phone's, and go when logs are deleted`() {
         whenever(loggerUtils.logDirectory).thenReturn(folder.path)
         File(folder, "AndroidAPS.log").writeText("phone")

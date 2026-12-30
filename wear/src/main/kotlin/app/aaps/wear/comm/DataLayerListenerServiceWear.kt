@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import app.aaps.core.interfaces.di.injectMetroMembers
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.maintenance.WatchLogs
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.collectResilient
@@ -163,7 +164,7 @@ class DataLayerListenerServiceWear : WearableListenerService() {
         val amount = WatchLogSender.requestedFiles(channel.path) ?: return
         scope.launch(Dispatchers.IO) {
             try {
-                val files = WatchLogSender.logDirectory()?.let { WatchLogSender.newestLogs(it, amount) }.orEmpty()
+                val files = WatchLogSender.logDirectory()?.let { WatchLogSender.newestLogs(it, amount, since = System.currentTimeMillis() - WatchLogs.ALWAYS_SENT_MS) }.orEmpty()
                 aapsLogger.info(LTag.WEAR, "The phone asks for logs: ${files.size} files, ${files.sumOf { it.length() }} bytes")
                 WatchLogSender.write(files, channelClient.getOutputStream(channel).await())
             } catch (e: CancellationException) {

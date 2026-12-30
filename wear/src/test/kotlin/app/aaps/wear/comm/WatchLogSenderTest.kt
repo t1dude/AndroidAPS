@@ -24,7 +24,7 @@ class WatchLogSenderTest {
         listOf("AndroidAPS.log", "AndroidAPS._2026-12-27_10-00-00_.0.zip", "AndroidAPS._2026-12-28_10-00-00_.0.zip", "other.txt")
             .forEach { File(folder, it).writeText("text of $it") }
 
-        val files = WatchLogSender.newestLogs(folder, 2)
+        val files = WatchLogSender.newestLogs(folder, 2, since = Long.MAX_VALUE)
         assertThat(files.map { it.name }).containsExactly("AndroidAPS.log", "AndroidAPS._2026-12-28_10-00-00_.0.zip").inOrder()
 
         val out = ByteArrayOutputStream()
@@ -36,7 +36,16 @@ class WatchLogSenderTest {
     }
 
     @Test
+    fun `all files of the last day go to the phone, also above the amount`() {
+        listOf("AndroidAPS.log" to 9_000L, "AndroidAPS._2026-12-29_.1.zip" to 7_000L, "AndroidAPS._2026-12-29_.0.zip" to 5_000L, "AndroidAPS._2026-12-28_.0.zip" to 1_000L)
+            .forEach { (name, at) -> File(folder, name).apply { writeText("x") }.setLastModified(at) }
+
+        assertThat(WatchLogSender.newestLogs(folder, 1, since = 5_000L).map { it.name })
+            .containsExactly("AndroidAPS.log", "AndroidAPS._2026-12-29_.1.zip", "AndroidAPS._2026-12-29_.0.zip").inOrder()
+    }
+
+    @Test
     fun `a folder that is not there gives no files`() {
-        assertThat(WatchLogSender.newestLogs(File(folder, "none"), 2)).isEmpty()
+        assertThat(WatchLogSender.newestLogs(File(folder, "none"), 2, since = 0)).isEmpty()
     }
 }

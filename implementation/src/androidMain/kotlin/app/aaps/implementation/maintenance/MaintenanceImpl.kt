@@ -54,7 +54,7 @@ class MaintenanceImpl(
 
     override suspend fun executeSendLogs(): ExportResult {
         val amount = preferences.get(IntKey.MaintenanceLogsAmount)
-        val logs = getLogFiles(amount)
+        val logs = logsToSend(amount)
         val fromWatch = watchLogs.fetch(watchLogFile.path, amount)
         val zipFile = fileListProvider.ensureTempDirExists()?.createFile("application/zip", constructName())
             ?: return ExportResult(localSuccess = false)
@@ -166,6 +166,12 @@ class MaintenanceImpl(
         val result = listOf(*files)
         val toIndex = if (amount > result.size) result.size else amount
         return result.subList(0, toIndex)
+    }
+
+    /** The newest [amount] log files, and all of the last 24 hours. */
+    internal fun logsToSend(amount: Int): List<File> {
+        val since = dateUtil.now() - WatchLogs.ALWAYS_SENT_MS
+        return getLogFiles(Int.MAX_VALUE).filterIndexed { index, file -> index < amount || file.lastModified() >= since }
     }
 
     private fun zipLogs(zipFile: DocumentFile, files: List<File>): DocumentFile {

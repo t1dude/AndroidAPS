@@ -20,6 +20,7 @@ import app.aaps.core.data.model.TT
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.data.ue.Action
+import app.aaps.core.data.ue.DriverLogSource
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.alerts.BgAlert
 import app.aaps.core.interfaces.aps.Loop
@@ -40,6 +41,7 @@ import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.rx.events.EventLoopUpdateGui
 import app.aaps.core.interfaces.rx.events.EventMobileToWear
 import app.aaps.core.interfaces.rx.weardata.EventData
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.objects.constraints.ConstraintObject
@@ -182,10 +184,10 @@ class EngineStartTest {
         val now = System.currentTimeMillis()
         fun fromWatch(sequence: Long, at: Long) = LoanRecordBatch(epoch = 1, sequence = sequence, createdAt = 0, glucoseValues = listOf(LoanRecord(sequence, original = false, reading(at))))
 
-        persistenceLayer.insertNewGlucoseValues(Sources.DexcomG7, listOf(reading(now - 2 * FIVE_MINUTES)))
+        persistenceLayer.insertNewGlucoseValues(DriverLogSource("DexcomG7"), listOf(reading(now - 2 * FIVE_MINUTES)))
         assertThat(merger.merge(fromWatch(1, now - 2 * FIVE_MINUTES - 390))).isTrue()
         assertThat(merger.merge(fromWatch(2, now - FIVE_MINUTES))).isTrue()
-        persistenceLayer.insertNewGlucoseValues(Sources.DexcomG7, listOf(reading(now - FIVE_MINUTES + 390)))
+        persistenceLayer.insertNewGlucoseValues(DriverLogSource("DexcomG7"), listOf(reading(now - FIVE_MINUTES + 390)))
         // Only the watch heard this one
         assertThat(merger.merge(fromWatch(3, now))).isTrue()
 
@@ -209,10 +211,10 @@ class EngineStartTest {
     fun aDeletedReadingStaysDeleted() = runBlocking {
         val persistenceLayer = graph().persistenceLayer
         val now = System.currentTimeMillis()
-        val stored = persistenceLayer.insertNewGlucoseValues(Sources.DexcomG7, listOf(reading(now))).inserted.single()
+        val stored = persistenceLayer.insertNewGlucoseValues(DriverLogSource("DexcomG7"), listOf(reading(now))).inserted.single()
         persistenceLayer.invalidateGlucoseValue(stored.id, Action.BG_REMOVED, Sources.BgFragment, null, emptyList())
 
-        assertThat(persistenceLayer.insertNewGlucoseValues(Sources.DexcomG7, listOf(reading(now + 4_000))).inserted).isEmpty()
+        assertThat(persistenceLayer.insertNewGlucoseValues(DriverLogSource("DexcomG7"), listOf(reading(now + 4_000))).inserted).isEmpty()
     }
 
     /**
@@ -369,6 +371,34 @@ class EngineStartTest {
             delay(50)
         }
         assertThat(host.lastGoodLoopAt).isEqualTo(ranAt)
+    }
+
+    /**
+     * The watch's screens wait for an answer to a request, and for another one after the ✓. While the watch has the pump
+     * the engine gives both. Without them the wearer reads that the phone did not answer.
+     */
+    @Test
+    fun theEngineAnswersTheScreensThatWait() = runBlocking<Unit> {
+        loanState(WatchLoanState.Holding(epoch = 1, since = System.currentTimeMillis()))
+        val graph = graph()
+        assertThat(graph.startEngine(PumpHandover.Driver.MEDTRUM, grant())).isTrue()
+        val host = graph.engineLoanHost
+        host.start(epoch = 1, history = LoanRecordBatch(epoch = 1, sequence = 0, createdAt = 0))
+        graph.preferences.put(BooleanKey.WearControl, true)
+        val answers = CopyOnWriteArrayList<EventData>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { graph.rxBus.toFlow(EventMobileToWear::class).collect { answers += it.payload } }
+
+        host.onAction(EventData.ActionTempTargetPreCheck(EventData.ActionTempTargetPreCheck.TempTargetCommand.MANUAL, isMgdl = true, duration = 30, low = 120.0, high = 120.0))
+        withTimeout(10_000) { while (answers.none { it is EventData.ConfirmAction }) delay(50) }
+        val confirm = answers.filterIsInstance<EventData.ConfirmAction>().single()
+        assertThat(confirm.returnCommand).isInstanceOf(EventData.ActionTempTargetConfirmed::class.java)
+        assertThat(confirm.deferConfirm).isTrue()
+
+        host.onAction(confirm.returnCommand!!)
+        withTimeout(10_000) { while (EventData.RemoteDelivered !in answers) delay(50) }
+        job.cancel()
+
+        assertThat(graph.persistenceLayer.getTemporaryTargetActiveAt(System.currentTimeMillis())?.lowTarget).isEqualTo(120.0)
     }
 
     private fun reading(at: Long) = GV(timestamp = at, value = 110.0, raw = null, noise = null, trendArrow = TrendArrow.FLAT, sourceSensor = SourceSensor.DEXCOM_G7)

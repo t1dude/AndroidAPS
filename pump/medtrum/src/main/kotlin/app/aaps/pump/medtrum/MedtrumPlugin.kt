@@ -11,6 +11,8 @@ import app.aaps.core.data.pump.defs.PumpDescription
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.data.pump.defs.TimeChangeType
 import app.aaps.core.data.time.T
+import app.aaps.core.data.ue.DriverLogSource
+import app.aaps.core.data.ue.LogSource
 import app.aaps.core.interfaces.di.PumpDriver
 import app.aaps.core.interfaces.insulin.ConcentrationHelper
 import app.aaps.core.interfaces.handover.LoanRefusal
@@ -79,6 +81,9 @@ import kotlin.math.floor
 import kotlin.math.min
 import dev.zacsweers.metro.IntKey as MetroIntKey
 
+/** The name of this driver in the user log. */
+internal val MedtrumLogSource = DriverLogSource("Medtrum")
+
 @ContributesIntoMap(AppScope::class, binding = binding<PluginBase>())
 @PumpDriver
 @MetroIntKey(1120)
@@ -119,6 +124,8 @@ class MedtrumPlugin(
         MedtrumLongNonKey.entries + MedtrumStringNonKey.entries + MedtrumDoubleNonKey.entries + MedtrumBooleanNonKey.entries,
     aapsLogger, rh, preferences, commandQueue, notificationManager
 ), Pump, Medtrum, PatchPump, PumpHandover {
+
+    override val logSources: List<LogSource> = listOf(MedtrumLogSource)
 
     internal val pendingPatchChange = PendingPatchChange()
 

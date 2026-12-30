@@ -2,7 +2,8 @@ package app.aaps.wear.engine.source
 
 import app.aaps.core.data.model.GV
 import app.aaps.core.data.plugin.PluginType
-import app.aaps.core.data.ue.Sources
+import app.aaps.core.data.ue.DriverLogSource
+import app.aaps.core.data.ue.LogSource
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
@@ -54,6 +55,9 @@ class WatchG7SourcePlugin(
     notificationManager = notificationManager
 ), CgmDriver {
 
+    private val logSource = DriverLogSource("Dexcom")
+    override val logSources: List<LogSource> = listOf(logSource)
+
     /** The watch app itself tells the user what its link to the sensor needs. */
     override val attention: StateFlow<CgmAttention?> = MutableStateFlow(null)
 
@@ -63,7 +67,7 @@ class WatchG7SourcePlugin(
      */
     suspend fun store(readings: List<GV>): List<GV> {
         if (readings.isEmpty()) return emptyList()
-        return runCatching { persistenceLayer.insertNewGlucoseValues(Sources.Dexcom, readings).inserted }
+        return runCatching { persistenceLayer.insertNewGlucoseValues(logSource, readings).inserted }
             .onSuccess { new -> if (new.isNotEmpty()) aapsLogger.debug(LTag.BGSOURCE, "Watch G7: stored ${new.size} readings, newest ${new.maxOf { it.timestamp }}") }
             .onFailure { aapsLogger.error(LTag.BGSOURCE, "Watch G7: storing readings failed", it) }
             .getOrDefault(emptyList())

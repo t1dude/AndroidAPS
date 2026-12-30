@@ -8,6 +8,7 @@ import app.aaps.core.interfaces.maintenance.Prefs
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.rx.events.EventAppInitialized
 import app.aaps.core.keys.BooleanComposedKey
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.wear.engine.di.EngineGraph
@@ -74,6 +75,8 @@ internal suspend fun EngineGraph.startEngine(
     profileSwitchScheduler.start()
     automationRuntime.start()
     eatReminder.restore()
+    // The note about the new BG alarms is for the phone. The engine's settings are new with each loan, so it came every time.
+    preferences.put(BooleanNonKey.BgAlarmsIntroShown, true)
     bgAlarms.start()
     localAlertUtils.shortenSnoozeInterval()
     localAlertUtils.preSnoozeAlarms()

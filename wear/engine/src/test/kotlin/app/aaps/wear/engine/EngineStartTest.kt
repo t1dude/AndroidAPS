@@ -22,6 +22,7 @@ import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.alerts.BgAlert
+import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.ExternalOptions
 import app.aaps.core.interfaces.di.MetroMemberInjector
 import app.aaps.core.interfaces.handover.LoanGrant
@@ -33,8 +34,10 @@ import app.aaps.core.interfaces.handover.LoanStateCodec
 import app.aaps.core.interfaces.handover.PumpHandover
 import app.aaps.core.interfaces.handover.WatchLoanState
 import app.aaps.core.interfaces.handover.handoverPump
+import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.pump.BolusProgressData
 import app.aaps.core.interfaces.pump.PumpInsulin
+import app.aaps.core.interfaces.rx.events.EventLoopUpdateGui
 import app.aaps.core.interfaces.rx.events.EventMobileToWear
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.keys.LongNonKey
@@ -44,6 +47,7 @@ import app.aaps.core.objects.di.CoreObjectsGraph
 import app.aaps.database.di.DatabaseConfig
 import app.aaps.implementation.handover.FileLoanStateStore
 import app.aaps.implementation.handover.LoanRecordMerger
+import app.aaps.implementation.pump.PumpEnactResultObject
 import app.aaps.pump.medtrum.MedtrumPlugin
 import app.aaps.pump.medtrum.comm.enums.MedtrumPumpState
 import app.aaps.pump.medtrum.handover.MedtrumSession
@@ -333,6 +337,40 @@ class EngineStartTest {
         assertThat(WatchLoan.state.value).isInstanceOf(WatchLoanState.Returning::class.java)
     }
 
+    /** The temp basal is right already, so the loop does not connect to the pump: it still looped, and nothing is wrong. */
+    @Test
+    fun aLoopWithoutAChangeIsAGoodLoop() = runBlocking<Unit> {
+        loanState(WatchLoanState.Holding(epoch = 1, since = System.currentTimeMillis()))
+        val graph = graph()
+        assertThat(graph.startEngine(PumpHandover.Driver.MEDTRUM, grant())).isTrue()
+        val host = graph.engineLoanHost
+        host.start(epoch = 1, history = LoanRecordBatch(epoch = 1, sequence = 0, createdAt = 0))
+        assertThat(System.currentTimeMillis() - graph.activePlugin.activePump.lastDataTime.value).isGreaterThan(5 * 60_000L)
+
+        val ranAt = System.currentTimeMillis()
+        graph.loop.lastRun = Loop.LastRun().apply { lastAPSRun = ranAt }
+        withTimeout(10_000) {
+            while (host.lastGoodLoopAt != ranAt) {
+                graph.rxBus.send(EventLoopUpdateGui())
+                delay(50)
+            }
+        }
+
+        val notifications = shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java))
+        assertThat(notifications.getNotification(LoanAlarms.CANT_REACH_PUMP_ID)).isNull()
+
+        // A change the pump did not make is not a good loop
+        graph.loop.lastRun = Loop.LastRun().apply {
+            lastAPSRun = ranAt + 1
+            tbrSetByPump = PumpEnactResultObject(graph.resourceHelperImpl).success(false)
+        }
+        repeat(10) {
+            graph.rxBus.send(EventLoopUpdateGui())
+            delay(50)
+        }
+        assertThat(host.lastGoodLoopAt).isEqualTo(ranAt)
+    }
+
     private fun reading(at: Long) = GV(timestamp = at, value = 110.0, raw = null, noise = null, trendArrow = TrendArrow.FLAT, sourceSensor = SourceSensor.DEXCOM_G7)
 
     /** The urgent low alarm exists only for a source that reads the sensor itself, as the watch does. */
@@ -351,6 +389,8 @@ class EngineStartTest {
 
         val alarm = withTimeout(20_000) { ringing.await() }
         assertThat(alarm.title.lowercase()).contains("urgent low")
+        // The note about the new BG alarms is for the phone only
+        assertThat(graph.notificationManager.notifications.value.map { it.id }).doesNotContain(NotificationId.BG_ALARMS_INTRO)
     }
 
     /** Each pump that can go to the watch has its driver in the engine, and only that one runs. */

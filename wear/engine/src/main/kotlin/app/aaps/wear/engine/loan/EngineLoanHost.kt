@@ -24,6 +24,7 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventLoopUpdateGui
 import app.aaps.core.interfaces.rx.events.EventMobileToWear
+import app.aaps.core.interfaces.rx.events.EventPumpStatusChanged
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
@@ -83,6 +84,9 @@ class EngineLoanHost(
     private val state by lazy { context.getSharedPreferences(STATE_FILE, Context.MODE_PRIVATE) }
     private var started = false
     private var lastBatchAt = 0L
+    private val pumpContact = PumpContact(System.currentTimeMillis())
+    private var cantReachPump = false
+    private var alarmedForLoop = 0L
     private var batteryWarned = false
     private var batteryCritical = false
 
@@ -101,6 +105,7 @@ class EngineLoanHost(
         // The engine's data for the watch's own screens, as the phone would send it
         scope.launch { rxBus.toFlow(EventMobileToWear::class).collect { companion.deliverToCompanion(it.payload) } }
         scope.launch { rxBus.toFlow(EventLoopUpdateGui::class).collect { onLoop() } }
+        scope.launch { rxBus.toFlow(EventPumpStatusChanged::class).collect { onPumpStatus(it.status) } }
         scope.launch { watchOtherController() }
         scope.launch { dataHandlerMobile.resendData("AAPS on watch: engine started") }
         scope.launch { commandRunner.mirrorBolusProgress(epoch, companion::sendToPhone) }
@@ -142,17 +147,48 @@ class EngineLoanHost(
 
     private suspend fun onLoop() {
         val run = loop.lastRun ?: return
+        val change = run.tbrSetByPump
+        // The loop still waits for the pump: it tells again when the pump is done
+        if (change?.queued == true) return
+        val changeFailed = change?.success == false && !activePlugin.activePump.isSuspended()
+        if (changeFailed) pumpContact.onCommandFailed(run.lastAPSRun)
+        val lost = isPumpLost(run.lastAPSRun)
         if (run.lastAPSRun <= state.getLong(KEY_LAST_LOOP, 0L)) return
-        val pump = activePlugin.activePump
-        val pumpFresh = System.currentTimeMillis() - pump.lastDataTime.value < PUMP_FRESH_MS
-        LoanAlarms.cantReachPump(context, !pumpFresh)
-        if (pumpFresh && WatchLoan.state.value is WatchLoanState.Holding) {
+        if (!lost && !changeFailed && WatchLoan.state.value is WatchLoanState.Holding) {
             LoanAlarms.onGoodLoop(context, run.lastAPSRun)
             state.edit().putLong(KEY_LAST_LOOP, run.lastAPSRun).putInt(KEY_LOOPS, state.getInt(KEY_LOOPS, 0) + 1).apply()
         }
         checkBattery()
         if (System.currentTimeMillis() - lastBatchAt > MIN_BATCH_GAP_MS) sendRecords()
         dataHandlerMobile.resendData("AAPS on watch: loop ran")
+    }
+
+    private fun onPumpStatus(status: EventPumpStatusChanged.Status) {
+        when (status) {
+            EventPumpStatusChanged.Status.CONNECTING                -> pumpContact.onConnecting(System.currentTimeMillis())
+            EventPumpStatusChanged.Status.WAITING_FOR_DISCONNECTION -> pumpContact.onLink()
+            else                                                    -> return
+        }
+        isPumpLost(loopRun = null)
+    }
+
+    /** Starts and ends the "can't reach your pump" alarm. It vibrates again with each new [loopRun] while the pump is lost. */
+    @Synchronized
+    private fun isPumpLost(loopRun: Long?): Boolean {
+        // A command runs, so there is a link. A big bolus takes many minutes, and the pump sends its data after it.
+        if (commandQueue.performing() != null) return false
+        val now = System.currentTimeMillis()
+        val lastContact = activePlugin.activePump.lastDataTime.value
+        val lost = pumpContact.isLost(now, lastContact) && WatchLoan.state.value is WatchLoanState.Holding
+        if (lost != cantReachPump) {
+            if (lost) aapsLogger.warn(LTag.PUMP, "AAPS on watch: can't reach the pump, alarm on. Last contact ${(now - lastContact) / 60_000} min ago")
+            else aapsLogger.info(LTag.PUMP, "AAPS on watch: the pump alarm is off")
+        }
+        val newLoop = loopRun != null && loopRun != alarmedForLoop
+        if (lost != cantReachPump || newLoop) LoanAlarms.cantReachPump(context, lost)
+        cantReachPump = lost
+        if (loopRun != null) alarmedForLoop = loopRun
+        return lost
     }
 
     private fun checkBattery() {
@@ -283,8 +319,6 @@ class EngineLoanHost(
         private const val KEY_LOOPS = "loops"
         private const val KEY_READINGS = "readings"
 
-        /** A loop counts as good only with a pump status this fresh. */
-        private const val PUMP_FRESH_MS = 5 * 60_000L
         private const val MIN_BATCH_GAP_MS = 60_000L
         private const val LOW_BATTERY = 20
         private const val CRITICAL_BATTERY = 10

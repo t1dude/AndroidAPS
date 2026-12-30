@@ -28,7 +28,7 @@ object LoanAlarms {
 
     // Clear of the companion's (1, 2, 556677, 7700..7971) and the engine's (7980) notification ids
     private const val NOT_LOOPING_ID = 7990
-    private const val CANT_REACH_PUMP_ID = 7991
+    internal const val CANT_REACH_PUMP_ID = 7991
     private const val BATTERY_ID = 7992
     private const val STOPPED_ID = 7993
     internal const val HAND_BACK_LATE_ID = 7994

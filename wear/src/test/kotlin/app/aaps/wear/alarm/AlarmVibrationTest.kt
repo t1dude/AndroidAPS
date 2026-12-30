@@ -1,15 +1,15 @@
-package app.aaps.wear.watchdirect
+package app.aaps.wear.alarm
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 
-class WatchLowAlarmTest {
+class AlarmVibrationTest {
 
     @Test
     fun patternFillsTheChosenTime() {
         listOf(3, 5, 7, 10).forEach { seconds ->
             listOf(true, false).forEach { urgent ->
-                val pattern = WatchLowAlarm.pattern(seconds, urgent)
+                val pattern = AlarmVibration.pattern(seconds, urgent)
                 assertThat(pattern.first()).isEqualTo(0L)
                 val total = pattern.sum()
                 assertThat(total).isAtLeast(seconds * 1000L)
@@ -22,13 +22,13 @@ class WatchLowAlarmTest {
 
     @Test
     fun noVibrationTimeGivesOnlyTheStart() {
-        assertThat(WatchLowAlarm.pattern(0, urgent = true).toList()).containsExactly(0L)
+        assertThat(AlarmVibration.pattern(0, urgent = true).toList()).containsExactly(0L)
     }
 
     @Test
     fun pulsesAtFullStrength() {
-        val timings = WatchLowAlarm.pattern(5, urgent = true)
-        val amplitudes = WatchLowAlarm.amplitudes(timings)
+        val timings = AlarmVibration.pattern(5, urgent = true)
+        val amplitudes = AlarmVibration.amplitudes(timings)
         assertThat(amplitudes.size).isEqualTo(timings.size)
         amplitudes.forEachIndexed { i, a -> assertThat(a).isEqualTo(if (i % 2 == 1) 255 else 0) }
     }

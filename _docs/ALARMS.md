@@ -294,6 +294,9 @@ that fails rings before the next try succeeds.
   Android with a vibrator. iOS cannot vibrate without a sound from a background notification and the desktop has
   nothing to vibrate, so they do not offer it, and a Vibrate that came with settings from another phone rings there
   (the core maps it to Ring, the players play the sound). Not counted as silent or off.
+- **Watch vibration duration** (decided 2026-12-30): each card of the BG alarms has the usual vibration of the watch, or 3,
+  5 or 7 seconds (`WatchVibration`). An alarm carries it in `AlarmRinging.vibrationSeconds`, and the watch vibrates that
+  long at each repeat. A warning is no alarm on the watch, so it sends `VibrateForWarning`: the watch vibrates once.
 - **Three choices per kind:** Ring (the default), Silent (a card, no sound, no alarm screen, the watch not told), Off
   (not shown). A silent card is IMPORTANT at most, never URGENT. An alert that is off stays in `Alerts.active`, so its
   raiser resolves it as any other. A choice changed while the alert is active applies at once. Stored in

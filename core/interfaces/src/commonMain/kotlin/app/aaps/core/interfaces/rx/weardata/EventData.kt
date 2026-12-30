@@ -792,6 +792,7 @@ sealed class EventData : Event() {
      * [canMute] is for a watch app older than 4.1, which shows Silence, and Mute 5 min when it is set.
      * [vibrateOnly]: the user chose Vibrate for it on the phone, so the watch vibrates and makes no sound either.
      * [source] and [key] name the alert, for the answer. Null for a card that is not an alert.
+     * [vibrationSeconds]: how long the watch vibrates each time, 0 for its usual vibration.
      */
     @Serializable
     data class AlarmRinging(
@@ -803,8 +804,16 @@ sealed class EventData : Event() {
         val dismiss: Boolean = false,
         val silenceMinutes: List<Int> = emptyList(),
         val source: String? = null,
-        val key: String? = null
+        val key: String? = null,
+        val vibrationSeconds: Int = 0
     ) : EventData()
+
+    /**
+     * Mobile -> Wear: a BG warning, which makes one sound and is no [AlarmRinging], for which the user chose how long the
+     * watch vibrates. It vibrates once for [seconds].
+     */
+    @Serializable
+    data class VibrateForWarning(val timeStamp: Long, val seconds: Int) : EventData()
 
     /** Mobile -> Wear: the alarm shown on the phone was stopped, on the phone or from the watch, or replaced. */
     @Serializable

@@ -37,6 +37,9 @@ import dev.zacsweers.metro.SingleIn
  * While the watch is in Do Not Disturb and the phone's "Override Do Not Disturb mode" is off, the notification
  * only vibrates, as the phone's alarm does then, see [DoNotDisturbRule]. It also only vibrates when the user chose
  * Vibrate for the alarm's kind on the phone ([EventData.AlarmRinging.vibrateOnly]).
+ *
+ * For a glucose alarm the user can choose on the phone how long the watch vibrates
+ * ([EventData.AlarmRinging.vibrationSeconds]), see [AlarmVibration].
  */
 @SingleIn(WearScope::class)
 @Inject
@@ -45,7 +48,8 @@ class PhoneAlarmWatch(
     private val sp: SP,
     private val preferences: Preferences,
     private val rxBus: RxBus,
-    private val aapsLogger: AAPSLogger
+    private val aapsLogger: AAPSLogger,
+    private val alarmVibration: AlarmVibration
 ) {
 
     private val alarmManager get() = context.getSystemService(AlarmManager::class.java)
@@ -94,6 +98,7 @@ class PhoneAlarmWatch(
     fun clear() {
         alarmManager.cancel(repeatIntent())
         notificationManager.cancel(NOTIFICATION_ID)
+        alarmVibration.stop()
         sp.remove(R.string.key_phone_alarm)
         sp.remove(R.string.key_phone_alarm_since)
     }
@@ -110,21 +115,8 @@ class PhoneAlarmWatch(
      * user chose Vibrate for it on the phone, so it is on the channel that only vibrates.
      */
     private fun post(alarm: EventData.AlarmRinging) {
-        notificationManager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, context.getString(R.string.phone_alarm_channel), NotificationManager.IMPORTANCE_HIGH).apply {
-                enableVibration(true)
-                vibrationPattern = VIBRATION
-            }
-        )
-        notificationManager.createNotificationChannel(
-            NotificationChannel(SILENT_CHANNEL_ID, context.getString(R.string.phone_alarm_channel_silent), NotificationManager.IMPORTANCE_HIGH).apply {
-                setSound(null, null)
-                enableVibration(true)
-                vibrationPattern = VIBRATION
-            }
-        )
         val quiet = alarm.vibrateOnly || DoNotDisturbRule.staysQuiet(preferences.get(BooleanKey.AlertOverrideDoNotDisturb), notificationManager.currentInterruptionFilter)
-        val builder = NotificationCompat.Builder(context, if (quiet) SILENT_CHANNEL_ID else CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, channelFor(quiet, ownVibration = alarm.vibrationSeconds > 0))
             .setSmallIcon(R.drawable.ic_icon)
             .setContentTitle(alarm.title)
             .setContentText(alarm.status)
@@ -139,6 +131,33 @@ class PhoneAlarmWatch(
         val lengths = if (noAnswers && alarm.canMute) listOf(UiInteraction.MUTE_MINUTES) else alarm.silenceMinutes
         lengths.forEach { builder.addAction(0, context.getString(R.string.phone_alarm_silence_for, it), silenceIntent(it)) }
         notificationManager.notify(NOTIFICATION_ID, builder.build())
+        vibrate(alarm.vibrationSeconds)
+    }
+
+    /** A length the user chose on the phone for this glucose alarm or warning; 0: the channel vibrates. */
+    fun vibrate(seconds: Int) = alarmVibration.start(seconds, urgent = true)
+
+    /**
+     * The channel to post on, made when it is not there yet. [quiet]: without sound. [ownVibration]: it does not vibrate,
+     * because [AlarmVibration] does. The vibration of a channel can not change after it was made, so these are channels of
+     * their own.
+     */
+    private fun channelFor(quiet: Boolean, ownVibration: Boolean): String {
+        val id = (if (quiet) SILENT_CHANNEL_ID else CHANNEL_ID) + if (ownVibration) LONG_VIBRATION_SUFFIX else ""
+        val name = when {
+            ownVibration && quiet -> R.string.phone_alarm_channel_long_silent
+            ownVibration          -> R.string.phone_alarm_channel_long
+            quiet                 -> R.string.phone_alarm_channel_silent
+            else                  -> R.string.phone_alarm_channel
+        }
+        notificationManager.createNotificationChannel(
+            NotificationChannel(id, context.getString(name), NotificationManager.IMPORTANCE_HIGH).apply {
+                if (quiet) setSound(null, null)
+                enableVibration(!ownVibration)
+                if (!ownVibration) vibrationPattern = VIBRATION
+            }
+        )
+        return id
     }
 
     private fun repeatIntent(): PendingIntent = actionIntent(PhoneAlarmReceiver.ACTION_REPEAT, REPEAT_REQUEST_CODE)
@@ -157,6 +176,7 @@ class PhoneAlarmWatch(
 
         const val CHANNEL_ID = "AndroidAPS-PhoneAlarm"
         const val SILENT_CHANNEL_ID = "AndroidAPS-PhoneAlarm-silent"
+        const val LONG_VIBRATION_SUFFIX = "-long"
         const val NOTIFICATION_ID = 4730
         const val REPEAT_REQUEST_CODE = 4730
         const val DISMISS_REQUEST_CODE = 4731

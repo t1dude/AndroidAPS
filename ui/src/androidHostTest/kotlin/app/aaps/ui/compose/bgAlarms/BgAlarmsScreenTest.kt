@@ -51,6 +51,7 @@ class BgAlarmsScreenTest {
     private var saved: List<BgAlarmRule>? = null
     private var urgentLow: Double? = null
     private var picked: Pair<AlertSetting, AlertSound?>? = null
+    private var vibration: Pair<AlertSetting, Int>? = null
 
     private val catalogue = object : AlertKindCatalogue {
         override val title: TextRef = TextRef.Literal("AAPS")
@@ -91,6 +92,8 @@ class BgAlarmsScreenTest {
                 sounds = sounds,
                 onSound = { setting, sound -> picked = setting to sound },
                 onTest = { _, _ -> true },
+                watchVibration = mapOf(BgAlert.URGENT_LOW to 0, AlertGroup.BG_LOWS to 0, AlertGroup.BG_HIGHS to 0, BgAlert.STALE to 0),
+                onWatchVibration = { setting, seconds -> vibration = setting to seconds },
                 onBack = {}
             )
         }
@@ -121,6 +124,15 @@ class BgAlarmsScreenTest {
         open("Harsh")
 
         assertThat(picked).isEqualTo(AlertGroup.BG_LOWS to AlertSound.Bundled(AlarmSound.BG_LOW_ELECTRONIC_HARSH))
+    }
+
+    /** The first card is urgent low. */
+    @Test
+    fun `the watch vibration of a card is chosen in seconds`() {
+        show()
+        compose.onAllNodesWithText("7 sec").onFirst().performClick()
+
+        assertThat(vibration).isEqualTo(BgAlert.URGENT_LOW to 7)
     }
 
     @Test

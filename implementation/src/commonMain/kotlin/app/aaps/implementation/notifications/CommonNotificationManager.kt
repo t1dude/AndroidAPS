@@ -303,7 +303,8 @@ class CommonNotificationManager(
                             dismiss = top.alertCard?.answers?.dismiss == true,
                             silenceMinutes = top.alertCard?.answers?.silenceMinutes.orEmpty(),
                             source = top.alertCard?.source,
-                            key = top.alertCard?.key
+                            key = top.alertCard?.key,
+                            vibrationSeconds = top.alertCard?.watchVibrationSeconds ?: 0
                         )
                     )
                 )

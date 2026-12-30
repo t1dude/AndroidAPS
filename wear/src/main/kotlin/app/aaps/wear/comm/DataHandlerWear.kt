@@ -63,6 +63,7 @@ import app.aaps.wear.data.ComplicationDataRepository
 import app.aaps.wear.di.WearScope
 import app.aaps.wear.eatreminder.EatReminderWatch
 import app.aaps.wear.events.EventWearSendFailed
+import app.aaps.wear.handover.WatchEngineHook
 import app.aaps.wear.interaction.WatchfaceConfigurationActivity
 import app.aaps.wear.interaction.actions.AcceptActivity
 import app.aaps.wear.interaction.actions.ContactingMasterActivity
@@ -118,7 +119,7 @@ class DataHandlerWear(
         onSlow = { ContactingMasterActivity.show(context, PHONE_ANSWER_TIMEOUT + PHONE_SPINNER_MARGIN) },
         onTimeout = {
             aapsLogger.debug(LTag.WEAR, "No answer from the phone in $PHONE_ANSWER_TIMEOUT")
-            showWatchError(R.string.phone_no_answer)
+            showWatchError(if (WatchEngineHook.isEngineRunning()) R.string.watch_no_answer else R.string.phone_no_answer)
         }
     )
 
@@ -270,6 +271,7 @@ class DataHandlerWear(
         }
         onEvent<EventData.AlarmRinging>(detail = { " ${it.title}: ${it.status}" }) { phoneAlarmWatch.show(it) }
         onEvent<EventData.AlarmStopped> { phoneAlarmWatch.clear() }
+        onEvent<EventData.VibrateForWarning> { phoneAlarmWatch.vibrate(it.seconds) }
         onEvent<EventData.OpenLoopRequest> { handleOpenLoopRequest(it) }
         onEvent<EventData.OpenSettings> {
             // The Display screen holds the settings of the code-based faces. With a built-in face

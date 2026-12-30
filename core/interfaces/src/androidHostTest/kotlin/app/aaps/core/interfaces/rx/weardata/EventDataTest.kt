@@ -250,7 +250,11 @@ class EventDataTest {
             assertThat(EventData.deserializeByte(it.serializeByte())).isEqualTo(it)
             assertThat(EventData.deserialize(it.serialize())).isEqualTo(it)
         }
-        EventData.AlarmRinging(1, "AAPS", "Low", canMute = true, dismiss = true, silenceMinutes = listOf(15, 30), source = "bg", key = "glucose").let {
+        EventData.AlarmRinging(1, "AAPS", "Low", canMute = true, dismiss = true, silenceMinutes = listOf(15, 30), source = "bg", key = "glucose", vibrationSeconds = 7).let {
+            assertThat(EventData.deserializeByte(it.serializeByte())).isEqualTo(it)
+            assertThat(EventData.deserialize(it.serialize())).isEqualTo(it)
+        }
+        EventData.VibrateForWarning(1, 5).let {
             assertThat(EventData.deserializeByte(it.serializeByte())).isEqualTo(it)
             assertThat(EventData.deserialize(it.serialize())).isEqualTo(it)
         }

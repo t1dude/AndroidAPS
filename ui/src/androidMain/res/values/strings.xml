@@ -443,6 +443,8 @@
     <string name="alert_kind_sound_phone" comment="Sound choice of an alert kind: opens the phone's list of sounds (ringtones, notification sounds, alarms)">Sound of the phone…</string>
     <string name="alert_kind_sound_test" comment="Button: play the sound of this alarm for a few seconds, as it will ring">Test</string>
     <string name="alert_kind_sound_test_refused">Not played: an alarm is ringing now.</string>
+    <string name="bg_alarms_watch_vibration">Watch vibration duration</string>
+    <string name="bg_alarms_watch_vibration_default" comment="Choice of the watch vibration duration: the usual vibration of the watch. The other choices are 3, 5 and 7 sec. It must stay short: four buttons are side by side">Default</string>
     <string name="bg_alarms_read_only">The alarm rules are the same on every phone. They are changed on the master phone, or here by a client with the Admin role while the master can be reached. How this phone rings you can always change.</string>
     <string name="bg_alarms_rules_label" comment="Heading of the glucose alarm rules of a group (lows or highs). The rules are synced, so they are the same on the master and on every client phone">Rules, the same on every phone</string>
     <string name="bg_alarms_on_this_phone" comment="Heading of how this one phone rings an alarm (Ring, Vibrate, Silent, Off and the sound), as opposed to the rules above it, which are the same on every phone">On this phone</string>

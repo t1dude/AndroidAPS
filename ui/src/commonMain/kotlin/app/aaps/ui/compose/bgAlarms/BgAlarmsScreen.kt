@@ -30,6 +30,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import app.aaps.core.interfaces.alerts.AlertChoice
 import app.aaps.core.interfaces.alerts.AlertGroup
 import app.aaps.core.interfaces.alerts.AlertKind
@@ -56,6 +60,7 @@ import app.aaps.core.interfaces.alerts.BgAlarmRules
 import app.aaps.core.interfaces.alerts.BgAlert
 import app.aaps.core.interfaces.alerts.BgDirection
 import app.aaps.core.interfaces.alerts.BgRuleType
+import app.aaps.core.interfaces.alerts.WatchVibration
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsSpacing
@@ -131,6 +136,9 @@ fun BgAlarmsScreen(
     sounds: Map<String, AlertSound>,
     onSound: (AlertSetting, AlertSound?) -> Unit,
     onTest: (kind: AlertKind, vibrate: Boolean) -> Boolean,
+    /** How long the watch vibrates, in seconds, for each card that has the choice ([WatchVibration]). Empty where no watch can be told. */
+    watchVibration: Map<AlertSetting, Int>,
+    onWatchVibration: (AlertSetting, Int) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
@@ -184,6 +192,7 @@ fun BgAlarmsScreen(
                 else                -> Unit
             }
         },
+        afterSound = { row -> watchVibration[row.setting]?.let { seconds -> WatchVibrationRow(seconds) { onWatchVibration(row.setting, it) } } },
         // The screen's actions, pinned at the bottom as on the pump and sync screens (decided 2026-11-27). The pause is
         // this phone's own, also on a client. Reset only where the rules may be changed, always there so it can be
         // found (hidden while the rules were the default ones, nobody knew it was there), greyed when it would change
@@ -310,6 +319,31 @@ private val URGENT_LOW_LIMITS = UnitDoubleKey.AlertUrgentLow.minMgdl.toDouble().
 private fun OnThisPhone() {
     HorizontalDivider()
     Text(stringResource(UiStrings.bg_alarms_on_this_phone), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** How long the watch vibrates for the alarms of a card. */
+@Composable
+private fun WatchVibrationRow(seconds: Int, onPick: (Int) -> Unit) {
+    val choices = WatchVibration.CHOICES
+    Column(verticalArrangement = Arrangement.spacedBy(AapsSpacing.small)) {
+        Text(stringResource(UiStrings.bg_alarms_watch_vibration), style = MaterialTheme.typography.bodyMedium)
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            choices.forEachIndexed { index, choice ->
+                SegmentedButton(
+                    selected = seconds == choice,
+                    onClick = { onPick(choice) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = choices.size),
+                    icon = {}
+                ) {
+                    Text(
+                        if (choice == WatchVibration.DEFAULT) stringResource(UiStrings.bg_alarms_watch_vibration_default) else stringResource(CoreUiStrings.units_format_sec, choice),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** A value of an alarm, with a [note] under it; [onEdit] null: it cannot be changed here. */

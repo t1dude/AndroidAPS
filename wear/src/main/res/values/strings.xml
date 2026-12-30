@@ -409,6 +409,8 @@
     <string name="eat_reminder_extend" comment="Button that moves the eat reminder later. %1$d=minutes. Example: +5 min">+%1$d min</string>
     <string name="phone_alarm_channel">Alarms from the phone</string>
     <string name="phone_alarm_channel_silent">Alarms from the phone during Do Not Disturb</string>
+    <string name="phone_alarm_channel_long">Glucose alarms with a chosen vibration</string>
+    <string name="phone_alarm_channel_long_silent">Glucose alarms with a chosen vibration, no sound</string>
     <string name="phone_alarm_silence">Silence</string>
     <string name="phone_alarm_silence_for" comment="Button on the phone alarm's notification: the phone is quiet now and rings again after the minutes. %1$d=minutes. Example: Silence 15 min">Silence %1$d min</string>
     <string name="phone_alarm_dismiss">Dismiss</string>
@@ -419,7 +421,10 @@
     <string name="wizard_confirmation_sent">Sent</string>
     <string name="contacting_master">Contacting master…</string>
     <string name="waiting_for_phone">Waiting for phone…</string>
+    <string name="watch_working" comment="Under a spinner, while the watch itself prepares or does the action">Working…</string>
     <string name="contacting_master_unknown">State unknown — check phone</string>
+    <string name="watch_state_unknown" comment="AAPS on the watch did not say if the last action (bolus, temp target, scene) was done">Not known if it was done. Check AAPS before you try again.</string>
+    <string name="watch_no_answer">AAPS on the watch did not answer. Nothing was done. Try again.</string>
     <string name="phone_no_answer">The phone did not answer. Nothing was done. Check the connection to the phone.</string>
     <string name="phone_send_failed_request">No connection to the phone. Nothing was done.</string>
     <string name="phone_send_failed_confirm">Not sent to the phone. Check the phone before you try again.</string>

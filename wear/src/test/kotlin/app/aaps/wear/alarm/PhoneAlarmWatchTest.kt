@@ -3,6 +3,7 @@ package app.aaps.wear.alarm
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Vibrator
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.Event
 import app.aaps.core.interfaces.rx.events.EventWearToMobile
@@ -45,7 +46,7 @@ class PhoneAlarmWatchTest {
         doAnswer { stored }.whenever(sp).getString(eq(R.string.key_phone_alarm), any())
         doAnswer { stored = ""; Unit }.whenever(sp).remove(eq(R.string.key_phone_alarm))
         doAnswer { sent += (it.arguments[0] as EventWearToMobile).payload; Unit }.whenever(rxBus).send(any<Event>())
-        sut = PhoneAlarmWatch(context, sp, preferences, rxBus, AAPSLoggerTest())
+        sut = PhoneAlarmWatch(context, sp, preferences, rxBus, AAPSLoggerTest(), AlarmVibration(context, AAPSLoggerTest()))
     }
 
     private fun shown() = shadowOf(context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications
@@ -85,5 +86,34 @@ class PhoneAlarmWatchTest {
         val answer = sent.single() as EventData.DismissAlert
         assertThat(answer.everywhere).isFalse()
         assertThat(answer.source to answer.key).isEqualTo("bg" to "glucose")
+    }
+
+    private val vibrator get() = shadowOf(context.getSystemService(Vibrator::class.java))
+
+    private fun channelOfTheAlarm() = (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).getNotificationChannel(shown().single().channelId)
+
+    @Test
+    fun `a chosen length vibrates again at each repeat, and an answer stops it`() {
+        sut.show(EventData.AlarmRinging(1L, "Low", "BG 3.6 mmol/l", canMute = true, source = "bg", key = "glucose", vibrationSeconds = 7))
+
+        assertThat(vibrator.pattern.sum()).isAtLeast(7_000L)
+        assertThat(channelOfTheAlarm().shouldVibrate()).isFalse()
+
+        vibrator.setHasVibrator(true)
+        context.getSystemService(Vibrator::class.java).cancel()
+        assertThat(vibrator.isVibrating).isFalse()
+        sut.repeat()
+        assertThat(vibrator.isVibrating).isTrue()
+
+        sut.dismiss()
+        assertThat(vibrator.isVibrating).isFalse()
+    }
+
+    @Test
+    fun `without a chosen length the channel vibrates as before`() {
+        show()
+
+        assertThat(channelOfTheAlarm().shouldVibrate()).isTrue()
+        assertThat(vibrator.isVibrating).isFalse()
     }
 }

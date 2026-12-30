@@ -43,6 +43,7 @@ import app.aaps.core.interfaces.rx.events.EventShowSnackbar
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.IntNonKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
@@ -2266,6 +2267,38 @@ class AlertsImplTest : TestBase() {
         testSeconds()
 
         assertThat(watchEvents().last()).isInstanceOf(EventData.AlarmStopped::class.java)
+    }
+
+    /** The test ends after 5 s, and its end stops the watch: a vibration of 7 s was not whole. */
+    @Test
+    fun `the test of a glucose alarm lasts as long as the watch vibrates`() {
+        whenever(preferences.get(IntNonKey.BgLowsWatchVibration)).thenReturn(7)
+        sut.test(BgAlert.LOW, AlertSeverity.CRITICAL)
+
+        assertThat((watchEvents().single() as EventData.AlarmRinging).vibrationSeconds).isEqualTo(7)
+        testSeconds()
+        assertThat(watchEvents()).hasSize(1)
+        scope.advanceTimeBy(2_000L)
+        assertThat(watchEvents().last()).isInstanceOf(EventData.AlarmStopped::class.java)
+    }
+
+    @Test
+    fun `a glucose alarm tells the watch how long to vibrate`() {
+        whenever(preferences.get(IntNonKey.BgLowsWatchVibration)).thenReturn(5)
+        sut.raise(alert(key = "low", kind = BgAlert.PREDICTED_LOW))
+
+        assertThat((watchEvents().single() as EventData.AlarmRinging).vibrationSeconds).isEqualTo(5)
+    }
+
+    /** The default high rule is a warning, so without this the choice for the highs did nothing. */
+    @Test
+    fun `a glucose warning vibrates on the watch only with a chosen length`() {
+        sut.raise(alert(key = "first", severity = AlertSeverity.WARNING, kind = BgAlert.HIGH))
+        assertThat(watchEvents()).isEmpty()
+
+        whenever(preferences.get(IntNonKey.BgHighsWatchVibration)).thenReturn(5)
+        sut.raise(alert(key = "second", severity = AlertSeverity.WARNING, kind = BgAlert.HIGH))
+        assertThat((watchEvents().single() as EventData.VibrateForWarning).seconds).isEqualTo(5)
     }
 
     /** A real warning does not go to the watch either. */

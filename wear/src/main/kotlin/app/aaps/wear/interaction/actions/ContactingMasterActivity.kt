@@ -32,6 +32,7 @@ import androidx.wear.compose.material3.Text
 import app.aaps.wear.BuildConfig
 import app.aaps.wear.R
 import app.aaps.wear.comm.PHONE_ANSWER_TIMEOUT
+import app.aaps.wear.handover.WatchEngineHook
 import app.aaps.wear.interaction.actions.ContactingMasterActivity.Companion.show
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
@@ -41,9 +42,16 @@ import kotlin.time.Duration.Companion.milliseconds
  * The text under the spinner. The watch app of a client flavor talks to a client phone, and that phone asks its
  * master: "Contacting master…". The watch app of AAPS or Pumpcontrol talks to the phone that does the action:
  * "Waiting for phone…". A watch app can only talk to the phone app of its own flavor, so the flavor tells which.
+ * [watchLoops]: the watch has the pump and does the action itself, so it does not wait for a phone.
  */
-internal fun waitingTextRes(flavor: String): Int =
-    if (isClientFlavor(flavor)) R.string.contacting_master else R.string.waiting_for_phone
+internal fun waitingTextRes(flavor: String, watchLoops: Boolean): Int = when {
+    watchLoops             -> R.string.watch_working
+    isClientFlavor(flavor) -> R.string.contacting_master
+    else                   -> R.string.waiting_for_phone
+}
+
+/** The text when no answer came after the ✓, so nobody knows if the action was done. */
+internal fun unknownTextRes(watchLoops: Boolean): Int = if (watchLoops) R.string.watch_state_unknown else R.string.contacting_master_unknown
 
 /** True for the watch app of an AAPSClient phone. Its phone sends every action on to the master. */
 internal fun isClientFlavor(flavor: String): Boolean = flavor == "aapsclient" || flavor == "aapsclient2" || flavor == "aapsclient3"
@@ -75,6 +83,8 @@ class ContactingMasterActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val limit = intent.getLongExtra(EXTRA_LIMIT_MS, PHONE_ANSWER_TIMEOUT.inWholeMilliseconds).milliseconds
 
+        val watchLoops = WatchEngineHook.isEngineRunning()
+
         setContent {
             MaterialTheme {
                 // After the round-trip TTL + margin with no terminal, stop implying progress and tell the user the
@@ -97,7 +107,7 @@ class ContactingMasterActivity : ComponentActivity() {
                             CircularProgressIndicator()
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                text = stringResource(waitingTextRes(BuildConfig.FLAVOR)),
+                                text = stringResource(waitingTextRes(BuildConfig.FLAVOR, watchLoops)),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
@@ -105,7 +115,7 @@ class ContactingMasterActivity : ComponentActivity() {
                             )
                         } else {
                             Text(
-                                text = stringResource(R.string.contacting_master_unknown),
+                                text = stringResource(unknownTextRes(watchLoops)),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,

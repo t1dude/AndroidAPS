@@ -190,6 +190,7 @@ private fun SectionCard(section: AlertSettingsSection, silentOrOff: Int, pauseTe
  * false when nothing was played: an alarm is ringing.
  *
  * The BG alarms add what is set for every phone: [header] above the cards and [extra] in a row's card under its title;
+ * [afterSound] under its sound;
  * and [actions], the screen's buttons, pinned at the bottom as on the pump and sync screens, with [actionsStatus] above
  * them, pinned too: the state they change, as "Paused until 21:30" over Resume.
  */
@@ -206,6 +207,7 @@ fun AlertSectionScreen(
     listState: LazyListState = rememberLazyListState(),
     header: LazyListScope.() -> Unit = {},
     extra: @Composable ColumnScope.(AlertSettingRow) -> Unit = {},
+    afterSound: @Composable ColumnScope.(AlertSettingRow) -> Unit = {},
     actions: List<ScreenAction> = emptyList(),
     actionsStatus: (@Composable () -> Unit)? = null
 ) {
@@ -233,7 +235,7 @@ fun AlertSectionScreen(
                 }
                 header()
                 items(section.rows, key = { it.setting.id }) { row ->
-                    SettingCard(row, sounds[row.setting.id], onChoice, onClear, onSound, onTest, onAddException = { addingTo = row }) { extra(row) }
+                    SettingCard(row, sounds[row.setting.id], onChoice, onClear, onSound, onTest, onAddException = { addingTo = row }, afterSound = { afterSound(row) }) { extra(row) }
                 }
             }
             if (actionsStatus != null || actions.any { it.visible }) Column(
@@ -271,7 +273,7 @@ private fun BackTopBar(title: String, onBack: () -> Unit) {
 
 /**
  * One row as a card: its title, the choice, its sound with the Test, and for a group the kinds set apart from it, so
- * all that belongs to it is seen together. [extra] comes under the title.
+ * all that belongs to it is seen together. [extra] comes under the title, [afterSound] under the sound.
  */
 @Composable
 private fun SettingCard(
@@ -282,6 +284,7 @@ private fun SettingCard(
     onSound: (AlertSetting, AlertSound?) -> Unit,
     onTest: (kind: AlertKind, vibrate: Boolean) -> Boolean,
     onAddException: () -> Unit,
+    afterSound: @Composable ColumnScope.() -> Unit,
     extra: @Composable ColumnScope.() -> Unit
 ) {
     val setting = row.setting
@@ -310,6 +313,7 @@ private fun SettingCard(
             } else ChoiceButtons(row.choices, row.choice) { onChoice(setting, it) }
             // The Test does what the row's choice does: on Vibrate it vibrates
             row.testKind?.let { kind -> SoundRow(setting, sound, onSound) { onTest(kind, row.choice == AlertChoice.VIBRATE) } }
+            afterSound()
             if (row.exceptions.isNotEmpty()) {
                 HorizontalDivider()
                 Text(stringResource(UiStrings.alert_kind_exceptions), style = MaterialTheme.typography.titleSmall)

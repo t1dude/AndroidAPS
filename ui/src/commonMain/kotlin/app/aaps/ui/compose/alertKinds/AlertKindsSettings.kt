@@ -25,6 +25,7 @@ import app.aaps.core.interfaces.alerts.AlertSound
 import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.interfaces.alerts.BgAlarmRules
 import app.aaps.core.interfaces.alerts.BgAlert
+import app.aaps.core.interfaces.alerts.WatchVibration
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.utils.DateUtil
@@ -145,6 +146,10 @@ class AlertKindsSettingsImpl(
         val urgentLow by preferences.observe(UnitDoubleKey.AlertUrgentLow).collectAsState()
         val staleMinutes by preferences.observe(IntKey.AlertsStaleDataThreshold).collectAsState()
         val stale = IntKey.AlertsStaleDataThreshold
+        // Only Android has a watch app to tell
+        val watchVibration = if (!alertPlatform.canVibrate) emptyMap() else section.rows.mapNotNull { row ->
+            WatchVibration.keyFor(row.setting)?.let { row.setting to preferences.observe(it).collectAsState().value }
+        }.toMap()
         BgAlarmsScreen(
             section = section,
             rules = rules,
@@ -182,6 +187,8 @@ class AlertKindsSettingsImpl(
             sounds = sounds,
             onSound = { setting, sound -> alerts.setSound(setting, sound) },
             onTest = { kind, vibrate -> alerts.test(kind, AlertSeverity.CRITICAL, vibrate) },
+            watchVibration = watchVibration,
+            onWatchVibration = { setting, seconds -> WatchVibration.keyFor(setting)?.let { preferences.put(it, seconds) } },
             onBack = onBack
         )
     }

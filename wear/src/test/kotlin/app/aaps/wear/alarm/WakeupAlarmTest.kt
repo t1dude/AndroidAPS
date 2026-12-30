@@ -35,7 +35,7 @@ internal class WakeupAlarmTest {
             if (name == Context.ALARM_SERVICE) alarmManager else super.getSystemService(name)
     }
     private val eatReminder = EatReminderWatch(context, sp, mock(), mock(), AAPSLoggerTest())
-    private val phoneAlarm = PhoneAlarmWatch(context, sp, mock(), mock(), AAPSLoggerTest())
+    private val phoneAlarm = PhoneAlarmWatch(context, sp, mock(), mock(), AAPSLoggerTest(), mock())
 
     private fun exactAlarmsAllowed(allowed: Boolean) {
         whenever(alarmManager.canScheduleExactAlarms()).thenReturn(allowed)

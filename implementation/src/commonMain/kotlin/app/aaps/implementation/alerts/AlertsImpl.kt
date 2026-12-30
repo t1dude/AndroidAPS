@@ -19,6 +19,7 @@ import app.aaps.core.interfaces.alerts.BgAlert
 import app.aaps.core.interfaces.alerts.SharedSilence
 import app.aaps.core.interfaces.alerts.SharedSilenceLink
 import app.aaps.core.interfaces.alerts.AlertStage
+import app.aaps.core.interfaces.alerts.WatchVibration
 import app.aaps.core.interfaces.alerts.chosenFor
 import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.interfaces.concurrent.AapsLock
@@ -294,6 +295,7 @@ class AlertsImpl(
         // As a real alert: Vibrate rings where the phone can vibrate
         val vibrates = vibrate && platform.canVibrate
         aapsLogger.info(LTag.NOTIFICATION, "Alert test of ${kind.id}: $severity, $sound${ringtone?.let { ", ringtone $it" } ?: ""}${if (vibrates) ", vibrate" else ""}")
+        val watchSeconds = WatchVibration.secondsFor(kind, preferences)
         // The user asked for the test: it sounds in Do Not Disturb too, or they would hear nothing and not know why
         if (critical) {
             if (vibrates) soundPlayer.vibrate(sound, OWNER_TEST)
@@ -310,16 +312,21 @@ class AlertsImpl(
                         canMute = false,
                         vibrateOnly = vibrates,
                         source = kind.source,
-                        key = Alerts.TEST_KEY
+                        key = Alerts.TEST_KEY,
+                        vibrationSeconds = watchSeconds
                     )
                 )
             )
-        } else platform.chime(testAlert, sound, ringtone, vibrateOnly = vibrates, breakThroughDnd = true)
+        } else {
+            platform.chime(testAlert, sound, ringtone, vibrateOnly = vibrates, breakThroughDnd = true)
+            vibrateWatchForWarning(kind)
+        }
         testLock.withLock {
             val number = ++testCount
             // Its own test only: a timer that fires as a new test starts must not end the new one
             val end = appScope.launch {
-                delay(Alerts.TEST_SECONDS * 1000L)
+                // Its end stops the watch too: not before the vibration that the user tests is over
+                delay(maxOf(Alerts.TEST_SECONDS, watchSeconds) * 1000L)
                 endTest(tellWatch = true, number = number)
             }
             runningTest = RunningTest(number, kind.source, onWatch = critical, end)
@@ -1051,7 +1058,8 @@ class AlertsImpl(
                 // Only a card that is no alarm on this phone: what rings has a system notification of its own, and what was
                 // silenced or paused has none
                 inSystemTray = alert.severity == AlertSeverity.INFO || (quiet && !paused),
-                silenced = silenced
+                silenced = silenced,
+                watchVibrationSeconds = WatchVibration.secondsFor(alert.kind, preferences)
             ),
             tellWatch = alert.tellWatch,
             breakThroughDnd = alert.breakThroughDnd,
@@ -1068,8 +1076,17 @@ class AlertsImpl(
             paused                                   -> platform.snoozed(alert, maxOf(storedPauses()[alert.kind.id] ?: 0L, entry.silencedUntil))
             quiet || silenced || !ring               -> Unit
             alert.severity == AlertSeverity.CRITICAL -> showScreen(alert, vibrate = !vibrate)
-            else                                     -> platform.chime(alert, soundFor(alert), ringtoneFor(alert), vibrateOnly = vibrate)
+            else                                     -> {
+                platform.chime(alert, soundFor(alert), ringtoneFor(alert), vibrateOnly = vibrate)
+                if (alert.tellWatch) vibrateWatchForWarning(alert.kind)
+            }
         }
+    }
+
+    /** A warning does not go to the watch as an alarm. With a length chosen for its kind the watch vibrates for it. */
+    private fun vibrateWatchForWarning(kind: AlertKind) {
+        val seconds = WatchVibration.secondsFor(kind, preferences)
+        if (seconds != WatchVibration.DEFAULT) rxBus.send(EventMobileToWear(EventData.VibrateForWarning(dateUtil.now(), seconds)))
     }
 
     /** Caller holds [lock]. Opens the alarm screen for [alert]. [vibrate]: the phone vibrates with it, see [AlertPlatform.showAlarmScreen]. */

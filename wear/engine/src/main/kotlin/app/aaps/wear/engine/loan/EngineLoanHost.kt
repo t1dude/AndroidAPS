@@ -2,6 +2,7 @@ package app.aaps.wear.engine.loan
 
 import android.content.Context
 import android.os.BatteryManager
+import android.os.PowerManager
 import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TrendArrow
@@ -38,6 +39,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
@@ -85,6 +87,15 @@ class EngineLoanHost(
     private var started = false
     private var lastBatchAt = 0L
     private val pumpContact = PumpContact(System.currentTimeMillis())
+    private val pumpRetry = PumpRetry(
+        contact = pumpContact,
+        now = System::currentTimeMillis,
+        lastContact = { activePlugin.activePump.lastDataTime.value },
+        holdsPump = { WatchLoan.state.value is WatchLoanState.Holding },
+        readPump = { commandQueue.readStatus("AAPS on watch: the last connection failed") },
+        onBack = ::onPumpBack
+    )
+    private var retryJob: Job? = null
     private var cantReachPump = false
     private var alarmedForLoop = 0L
     private var batteryWarned = false
@@ -167,9 +178,35 @@ class EngineLoanHost(
         when (status) {
             EventPumpStatusChanged.Status.CONNECTING                -> pumpContact.onConnecting(System.currentTimeMillis())
             EventPumpStatusChanged.Status.WAITING_FOR_DISCONNECTION -> pumpContact.onLink()
+            EventPumpStatusChanged.Status.DISCONNECTED              -> retryPump()
             else                                                    -> return
         }
         isPumpLost(loopRun = null)
+    }
+
+    /** The queue gave up. Without a failed connection there is nothing to do, see [PumpRetry]. The watch must not sleep in between. */
+    private fun retryPump() {
+        if (retryJob?.isActive == true || !pumpContact.shouldRetry(System.currentTimeMillis(), activePlugin.activePump.lastDataTime.value)) return
+        val wakeLock = context.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AndroidAPS:PumpRetry")
+            .apply { acquire(RETRY_WAKE_LOCK_MS) }
+        aapsLogger.info(LTag.PUMP, "AAPS on watch: no connection to the pump, trying again every minute")
+        retryJob = scope.launch {
+            try {
+                pumpRetry.run()
+            } finally {
+                if (wakeLock.isHeld) wakeLock.release()
+            }
+        }
+    }
+
+    /** The pump answers again: the loop runs now when its last run did not get through, or was missed. */
+    private suspend fun onPumpBack() {
+        val lastRun = loop.lastRun?.lastAPSRun ?: 0L
+        val missed = lastRun > state.getLong(KEY_LAST_LOOP, 0L) || System.currentTimeMillis() - lastRun > LOOP_MISSED_MS
+        val run = missed && iobCobCalculator.ads.actualBg() != null
+        aapsLogger.info(LTag.PUMP, "AAPS on watch: the pump answers again, ${if (run) "the loop runs now" else "no loop needed"}")
+        if (run) loop.invoke("AAPS on watch: the pump answers again", allowNotification = true)
     }
 
     /** Starts and ends the "can't reach your pump" alarm. It vibrates again with each new [loopRun] while the pump is lost. */
@@ -319,6 +356,11 @@ class EngineLoanHost(
         private const val KEY_LOOPS = "loops"
         private const val KEY_READINGS = "readings"
 
+        /** The tries, and the last of them, which can take some minutes. */
+        private const val RETRY_WAKE_LOCK_MS = PumpContact.RETRY_MS + 5 * 60_000L
+
+        /** A loop is due every 5 minutes. */
+        private const val LOOP_MISSED_MS = 6 * 60_000L
         private const val MIN_BATCH_GAP_MS = 60_000L
         private const val LOW_BATTERY = 20
         private const val CRITICAL_BATTERY = 10

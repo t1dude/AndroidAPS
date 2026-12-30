@@ -39,9 +39,17 @@ internal class PumpContact(private val startedAt: Long) {
         return now - maxOf(lastContact, startedAt) >= QUIET_MS || (tryingSince != null && now - tryingSince >= TRYING_MS)
     }
 
+    /** The last connection failed, and the tries began less than [RETRY_MS] ago. After that only the loop tries: it saves the battery. */
+    @Synchronized
+    fun shouldRetry(now: Long, lastContact: Long): Boolean {
+        noLinkSince = noLinkSince?.takeIf { it > lastContact }
+        return noLinkSince?.let { now - it < RETRY_MS } == true
+    }
+
     companion object {
 
         const val TRYING_MS = 5 * 60_000L
         const val QUIET_MS = 25 * 60_000L
+        const val RETRY_MS = 30 * 60_000L
     }
 }

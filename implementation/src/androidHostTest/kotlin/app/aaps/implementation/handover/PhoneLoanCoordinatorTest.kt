@@ -24,6 +24,7 @@ import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.pump.PumpWithConcentration
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.rx.events.EventMobileToWear
+import app.aaps.core.interfaces.rx.events.EventPumpStatusChanged
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.sharedPreferences.KeyValueStore
 import app.aaps.core.interfaces.stats.TddCalculator
@@ -36,6 +37,7 @@ import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KClass
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -56,6 +58,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -96,6 +99,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
     private val pump = mock<Pump>(extraInterfaces = arrayOf(PumpHandover::class))
     private val handover get() = pump as PumpHandover
     @Volatile private var released = false
+    @Volatile private var connected = false
     private lateinit var ownership: PhonePumpOwnership
     private lateinit var coordinator: PhoneLoanCoordinator
     private var messages = 0
@@ -106,6 +110,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
         val done = pumpEnactResultProvider().success(true).enacted(true)
         // As in the app: the active pump is the wrapper, and the driver is behind it
         val wrapper = mock<PumpWithConcentration> { on { selectedActivePump() } doReturn pump }
+        whenever(wrapper.isConnected()).thenAnswer { connected }
         whenever(activePlugin.activePump).thenReturn(wrapper)
         whenever(handover.handoverDriver).thenReturn(PumpHandover.Driver.OMNIPOD_DASH)
         whenever(handover.isReleased).thenAnswer { released }
@@ -120,7 +125,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
         whenever(persistenceLayer.databaseVersion).thenReturn(1)
         runBlocking {
             whenever(handover.release()).thenAnswer { released = true; "session-of-the-phone" }
-            whenever(handover.take(anyOrNull())).thenAnswer { released = false; true }
+            whenever(handover.take(anyOrNull(), any())).thenAnswer { released = false; true }
             whenever(profileFunction.getProfile()).thenReturn(effectiveProfile)
             whenever(profileFunction.getRunningOrRequestedICfg()).thenReturn(someICfg)
             whenever(persistenceLayer.getRunningModeActiveAt(any())).thenReturn(RM(timestamp = 0, mode = RM.Mode.CLOSED_LOOP, duration = 0))
@@ -235,7 +240,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
         fromWatch(LoanSlot.HAND_BACK, LoanData.encode(LoanHandBack(grant.epoch, "session-of-the-watch", LoanRecordBatch(grant.epoch, 1, 0))))
 
         eventually { coordinator.state.value as? PhoneLoanState.Home }
-        verifyBlocking(handover) { take("session-of-the-watch") }
+        verifyBlocking(handover) { take("session-of-the-watch", true) }
         assertThat(ownership.mayCommandPump).isTrue()
         eventually { link.slots[LoanSlot.HAND_BACK_ACK] }
         verifyBlocking(persistenceLayer, never()) { insertOrUpdateBolus(any(), any(), any(), anyOrNull()) }
@@ -249,7 +254,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
         coordinator.takeBack()
 
         eventually { coordinator.state.value as? PhoneLoanState.Home }
-        verifyBlocking(handover) { take(null) }
+        verifyBlocking(handover) { take(null, false) }
         eventually { link.slots[LoanSlot.REVOKE] }
         val bolus = argumentCaptor<BS>()
         verifyBlocking(persistenceLayer) { insertOrUpdateBolus(bolus.capture(), any(), any(), anyOrNull()) }
@@ -320,7 +325,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
         fromWatch(LoanSlot.HAND_BACK, LoanData.encode(LoanHandBack(grant.epoch, "session-of-the-watch", records)))
 
         eventually { coordinator.state.value as? PhoneLoanState.Home }
-        verifyBlocking(handover) { take("session-of-the-watch") }
+        verifyBlocking(handover) { take("session-of-the-watch", false) }
         assertThat(ownership.mayCommandPump).isTrue()
         eventually { link.slots[LoanSlot.HAND_BACK_ACK] }
         assertThat(posted()).contains(NotificationId.LOAN_RECORDS_MISSING)
@@ -336,7 +341,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
         fromWatch(LoanSlot.HAND_BACK, LoanData.encode(LoanHandBack(grant.epoch, "session-of-the-watch", LoanRecordBatch(grant.epoch, 1, 0))))
 
         eventually { coordinator.state.value as? PhoneLoanState.Home }
-        verifyBlocking(handover) { take(null) }
+        verifyBlocking(handover) { take(null, false) }
     }
 
     @Test
@@ -348,5 +353,44 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
 
         delay(1_000)
         assertThat(posted()).contains(NotificationId.LOAN_HAND_BACK_LATE)
+    }
+
+    @Test
+    fun `a hand back with more records to come reads the pump history again`() = runBlocking<Unit> {
+        val grant = lend()
+
+        fromWatch(LoanSlot.HAND_BACK, LoanData.encode(LoanHandBack(grant.epoch, "session-of-the-watch", LoanRecordBatch(grant.epoch, 1, 0, more = true))))
+
+        eventually { coordinator.state.value as? PhoneLoanState.Home }
+        verifyBlocking(handover) { take("session-of-the-watch", false) }
+    }
+
+    /** The hand back of a real session: the phone was connected and read the history for five minutes, and said it can not reach the pump. */
+    @Test
+    fun `a long read of the pump is not shown as a pump out of reach, until it stops`() = runBlocking<Unit> {
+        val grant = lend()
+        val read = CompletableDeferred<Unit>()
+        whenever(commandQueue.readStatus(any())).doSuspendableAnswer {
+            read.await()
+            pumpEnactResultProvider().success(true).enacted(true)
+        }
+        coordinator.returnLateMs = 300
+        coordinator.takeCheckMs = 20
+        connected = true
+
+        fromWatch(LoanSlot.HAND_BACK, LoanData.encode(LoanHandBack(grant.epoch, "session-of-the-watch", LoanRecordBatch(grant.epoch, 1, 0))))
+        eventually { coordinator.state.value as? PhoneLoanState.TakingBack }
+        assertThat(ownership.pumpComesBack).isTrue()
+        rxBus.send(EventPumpStatusChanged("Syncing records"))
+
+        eventually { posted().contains(NotificationId.LOAN_READING_PUMP).takeIf { it } }
+        assertThat(posted()).doesNotContain(NotificationId.LOAN_CANT_REACH_PUMP)
+
+        connected = false
+        eventually { posted().contains(NotificationId.LOAN_CANT_REACH_PUMP).takeIf { it } }
+
+        read.complete(Unit)
+        eventually { coordinator.state.value as? PhoneLoanState.Home }
+        assertThat(ownership.pumpComesBack).isFalse()
     }
 }

@@ -199,7 +199,7 @@ class MedtrumPlugin(
 
     override suspend fun release(): String? = handover.value.release()
 
-    override suspend fun take(session: String?): Boolean = handover.value.take(session)
+    override suspend fun take(session: String?, recordsComplete: Boolean): Boolean = handover.value.take(session, recordsComplete)
 
     override val isReleased: Boolean get() = preferences.get(MedtrumBooleanNonKey.SessionMovedAway)
 

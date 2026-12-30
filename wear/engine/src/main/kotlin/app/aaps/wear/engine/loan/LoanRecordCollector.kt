@@ -52,24 +52,25 @@ class LoanRecordCollector(
         val acked = readMap(KEY_ACKED)
         val maxIds = readMap(KEY_MAX_IDS)
         val cursors = acked.toMutableMap()
+        val full = mutableSetOf<String>()
         val batch = LoanRecordBatch(
             epoch = epoch,
             sequence = state.getLong(KEY_SEQUENCE, 0L) + 1,
             createdAt = System.currentTimeMillis(),
             status = status,
             activeScene = activeScene,
-            boluses = walk("boluses", cursors, maxIds) { persistenceLayer.getNextSyncElementBolus(it) },
-            carbs = walk("carbs", cursors, maxIds) { persistenceLayer.getNextSyncElementCarbs(it) },
-            temporaryBasals = walk("temporaryBasals", cursors, maxIds) { persistenceLayer.getNextSyncElementTemporaryBasal(it) },
-            extendedBoluses = walk("extendedBoluses", cursors, maxIds) { persistenceLayer.getNextSyncElementExtendedBolus(it) },
-            temporaryTargets = walk("temporaryTargets", cursors, maxIds) { persistenceLayer.getNextSyncElementTemporaryTarget(it) },
-            profileSwitches = walk("profileSwitches", cursors, maxIds) { persistenceLayer.getNextSyncElementProfileSwitch(it) },
-            effectiveProfileSwitches = walk("effectiveProfileSwitches", cursors, maxIds) { persistenceLayer.getNextSyncElementEffectiveProfileSwitch(it) },
-            runningModes = walk("runningModes", cursors, maxIds) { persistenceLayer.getNextSyncElementRunningMode(it) },
-            therapyEvents = walk("therapyEvents", cursors, maxIds) { persistenceLayer.getNextSyncElementTherapyEvent(it) },
-            glucoseValues = walk("glucoseValues", cursors, maxIds) { persistenceLayer.getNextSyncElementGlucoseValue(it) },
-            bolusCalculatorResults = walk("bolusCalculatorResults", cursors, maxIds) { persistenceLayer.getNextSyncElementBolusCalculatorResult(it) }
-        )
+            boluses = walk("boluses", cursors, maxIds, full) { persistenceLayer.getNextSyncElementBolus(it) },
+            carbs = walk("carbs", cursors, maxIds, full) { persistenceLayer.getNextSyncElementCarbs(it) },
+            temporaryBasals = walk("temporaryBasals", cursors, maxIds, full) { persistenceLayer.getNextSyncElementTemporaryBasal(it) },
+            extendedBoluses = walk("extendedBoluses", cursors, maxIds, full) { persistenceLayer.getNextSyncElementExtendedBolus(it) },
+            temporaryTargets = walk("temporaryTargets", cursors, maxIds, full) { persistenceLayer.getNextSyncElementTemporaryTarget(it) },
+            profileSwitches = walk("profileSwitches", cursors, maxIds, full) { persistenceLayer.getNextSyncElementProfileSwitch(it) },
+            effectiveProfileSwitches = walk("effectiveProfileSwitches", cursors, maxIds, full) { persistenceLayer.getNextSyncElementEffectiveProfileSwitch(it) },
+            runningModes = walk("runningModes", cursors, maxIds, full) { persistenceLayer.getNextSyncElementRunningMode(it) },
+            therapyEvents = walk("therapyEvents", cursors, maxIds, full) { persistenceLayer.getNextSyncElementTherapyEvent(it) },
+            glucoseValues = walk("glucoseValues", cursors, maxIds, full) { persistenceLayer.getNextSyncElementGlucoseValue(it) },
+            bolusCalculatorResults = walk("bolusCalculatorResults", cursors, maxIds, full) { persistenceLayer.getNextSyncElementBolusCalculatorResult(it) }
+        ).let { it.copy(more = full.isNotEmpty()) }
         state.edit().putLong(KEY_SEQUENCE, batch.sequence).commit()
         synchronized(this) { pending[batch.sequence] = cursors }
         return batch
@@ -98,6 +99,7 @@ class LoanRecordCollector(
         table: String,
         cursors: MutableMap<String, Long>,
         maxIds: Map<String, Long>,
+        full: MutableSet<String>,
         next: suspend (Long) -> Pair<T, T>?
     ): List<LoanRecord<T>> {
         val maxId = maxIds[table] ?: 0L
@@ -111,6 +113,7 @@ class LoanRecordCollector(
             records[current.id] = LoanRecord(current.id, original = current.id <= maxId, record = current)
             count++
         }
+        if (count == MAX_PER_TABLE) full += table
         cursors[table] = cursor
         return records.values.toList()
     }

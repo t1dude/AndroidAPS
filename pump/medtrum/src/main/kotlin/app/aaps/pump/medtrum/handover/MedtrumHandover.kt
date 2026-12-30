@@ -24,10 +24,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * AAPS on watch, Medtrum: the patch session moves between the phone and the watch.
  *
  * A Medtrum session has no rolling keys (the key comes from the serial), so the other device can carry on with
- * the same values. What must travel is the history position: the device that takes the patch back reads the
- * patch history again from where it was when it released it, so it gets every record the other device made from
- * the patch itself, each keyed by its pump id, so nothing twice. That also works after a Take Back from a lost
- * watch.
+ * the same values. What must travel is the history position. When this device already has every record the other
+ * one made, it goes on from the other device's position. Otherwise (Take Back from a lost watch, a record missing)
+ * it reads the patch history again from where it was when it released the patch: it gets every record the other
+ * device made from the patch itself, each keyed by its pump id, so nothing twice.
  *
  * Only one device may talk to the patch. [release] sets [MedtrumBooleanNonKey.SessionMovedAway] before anything
  * else: from then on the transport refuses every connection and the plugin reports no active patch.
@@ -77,10 +77,10 @@ class MedtrumHandover(
     }
 
     /**
-     * Takes the patch: with the other device's [session], or with null this device's own (Take Back). Either way
-     * the history is read again from this device's own position at its release.
+     * Takes the patch: with the other device's [session], or with null this device's own (Take Back). The history is
+     * read again from this device's own position at its release, unless [recordsComplete].
      */
-    fun take(session: String?): Boolean {
+    fun take(session: String?, recordsComplete: Boolean = false): Boolean {
         val readFrom = preferences.get(MedtrumIntNonKey.SyncedSequenceAtMoveOut)
         if (session != null) {
             val parsed = MedtrumSession.parse(session)
@@ -106,7 +106,10 @@ class MedtrumHandover(
         }
         _released.value = false
         medtrumPump.startTakeWindow(dateUtil.now())
-        readHistoryAgain(readFrom)
+        if (session != null && recordsComplete) {
+            preferences.put(MedtrumIntNonKey.SyncedSequenceAtMoveOut, -1)
+            aapsLogger.info(LTag.PUMP, "AAPS on watch: all records are here, the patch history goes on after record ${medtrumPump.syncedSequenceNumber}")
+        } else readHistoryAgain(readFrom)
         return true
     }
 

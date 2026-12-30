@@ -16,6 +16,9 @@ interface PumpOwnership {
     /** True while this device may command the pump. */
     val mayCommandPump: Boolean
 
+    /** True while the pump comes back to this device: nobody loops until it was read. */
+    val pumpComesBack: Boolean get() = false
+
     /**
      * True when [command] may go to the pump. While the pump changes hands the loan itself runs a few commands
      * ([handOff]): only a temp basal cancel and a status read pass then.

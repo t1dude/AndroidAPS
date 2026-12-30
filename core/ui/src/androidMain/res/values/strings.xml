@@ -1314,4 +1314,5 @@
     <string name="pump_stopped_bolus" comment="%1$s=insulin given, with unit. Example: 0.30 U">The pump stopped the bolus after %1$s. Check the pump before the next bolus.</string>
     <string name="secrets_not_protected">No system key store was found on this computer. The keys that protect your settings and the pairing with the master are kept in files next to the data, so anyone who gets a copy of your files gets them too. On Linux, install and start a keyring (for example GNOME Keyring or KWallet), then start AAPS again.</string>
     <string name="loop_pump_on_other_device">The watch has the pump and loops (AAPS on watch)</string>
+    <string name="loop_pump_comes_back">The pump comes back to this phone. The phone reads the pump first, then it loops (AAPS on watch)</string>
 </resources>

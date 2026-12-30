@@ -253,7 +253,7 @@ class O5PumpPlugin(
 
     override suspend fun release(): String? = handover.release()
 
-    override suspend fun take(session: String?): Boolean = handover.take(session)
+    override suspend fun take(session: String?, recordsComplete: Boolean): Boolean = handover.take(session)
 
     override val isReleased: Boolean get() = podStateManager.isLentAway
 

@@ -35,8 +35,11 @@ interface PumpHandover {
      * and goes on from where the other device was. With null it takes back its own session from its last
      * [release] (Take Back): the other device moved the session on, and the driver expects that once.
      * False when the session could not be taken.
+     *
+     * [recordsComplete]: this device already stored every record the other device made. A driver that reads the pump's
+     * history to get those records may then go on from the other device's position.
      */
-    suspend fun take(session: String?): Boolean
+    suspend fun take(session: String?, recordsComplete: Boolean = false): Boolean
 
     /** True while this device released the pump and does not talk to it. */
     val isReleased: Boolean

@@ -106,7 +106,9 @@ data class LoanRecordBatch(
     val runningModes: List<LoanRecord<RM>> = emptyList(),
     val therapyEvents: List<LoanRecord<TE>> = emptyList(),
     val glucoseValues: List<LoanRecord<GV>> = emptyList(),
-    val bolusCalculatorResults: List<LoanRecord<BCR>> = emptyList()
+    val bolusCalculatorResults: List<LoanRecord<BCR>> = emptyList(),
+    /** True when a table had more records than fit in this batch. They come in the next one. */
+    val more: Boolean = false
 ) {
 
     val isEmpty: Boolean

@@ -42,6 +42,8 @@ class PhonePumpOwnership(private val store: LoanStateStore) : PumpOwnership {
 
     override val mayCommandPump: Boolean get() = _state.value?.mayCommandPump == true
 
+    override val pumpComesBack: Boolean get() = _state.value is PhoneLoanState.TakingBack
+
     private val handOffPasses = AtomicInt(0)
 
     /** Writes [state] to the disk, then makes it the current one. False when it could not be written: nothing changed. */

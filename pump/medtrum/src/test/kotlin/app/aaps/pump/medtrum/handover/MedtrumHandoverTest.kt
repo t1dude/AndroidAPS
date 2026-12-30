@@ -99,6 +99,18 @@ class MedtrumHandoverTest : MedtrumTestBase() {
     }
 
     @Test
+    fun aHandBackWithAllRecordsGoesOnFromTheWatchsPosition() {
+        whenever(preferences.get(MedtrumIntNonKey.SyncedSequenceAtMoveOut)).thenReturn(418)
+        whenever(preferences.get(MedtrumIntNonKey.SyncedSequenceNumber)).thenReturn(431)
+        val fromWatch = MedtrumSession(1_000L, mapOf(MedtrumStringNonKey.SnInput.key to "AB12345", MedtrumIntNonKey.SyncedSequenceNumber.key to "431")).toText()
+
+        assertThat(handover.take(fromWatch, recordsComplete = true)).isTrue()
+
+        assertThat(pump.syncedSequenceNumber).isEqualTo(431)
+        verify(preferences).put(MedtrumIntNonKey.SyncedSequenceAtMoveOut, -1)
+    }
+
+    @Test
     fun takingBackGoesOnFromThisDevicesOwnPosition() {
         whenever(preferences.get(MedtrumIntNonKey.SyncedSequenceAtMoveOut)).thenReturn(418)
         whenever(preferences.get(MedtrumIntNonKey.SyncedSequenceNumber)).thenReturn(418)

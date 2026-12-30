@@ -59,7 +59,7 @@ import app.aaps.core.nssdk.localmodel.clientcontrol.SignedEnvelope
 import app.aaps.core.nssdk.localmodel.clientcontrol.WizardDetailDto
 import app.aaps.core.nssdk.utils.ClientControlCrypto
 import app.aaps.core.nssdk.utils.ClientControlKeyExchangeCrypto
-import app.aaps.core.ui.CoreUiStrings
+import app.aaps.core.ui.extensions.noPumpText
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
 import app.aaps.plugins.sync.nsclientV3.services.RunningConfigurationPublisher
 import dev.zacsweers.metro.AppScope
@@ -411,7 +411,7 @@ class ClientControlReceiver(
         if (!pumpOwnership.mayCommandPump && message != null && message !is ClientControlMessage.Hello && message !is ClientControlMessage.Ping && message !is ClientControlMessage.DismissAlarm && message !is ClientControlMessage.AlertSilence) {
             authorizedRepository.bumpLastSeen(entry.clientId, envelope.counter, now)
             nsClientRepository.addLog("◄ CLIENTCTL", "${envelope.type} from ${entry.name} refused: the watch has the pump")
-            if (envelope.wantsAck) writeAck(client, secret, envelope.clientId, envelope.counter, AckPhase.Done, AckStatus.Failed, FailureReason.ExecutionFailed.name, rh.gs(CoreUiStrings.loop_pump_on_other_device), now)
+            if (envelope.wantsAck) writeAck(client, secret, envelope.clientId, envelope.counter, AckPhase.Done, AckStatus.Failed, FailureReason.ExecutionFailed.name, rh.gs(pumpOwnership.noPumpText()), now)
             return
         }
         // Hello is the pairing handshake, not a user action — no ACK round-trip. Its handling

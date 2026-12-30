@@ -64,6 +64,7 @@ import app.aaps.core.ui.compose.ComposeScreenContent
 import app.aaps.core.ui.compose.icons.IcPluginSms
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.ui.extensions.generateCOBString
+import app.aaps.core.ui.extensions.noPumpText
 import app.aaps.core.utils.receivers.DataInbox
 import app.aaps.core.utils.receivers.Inbox
 import app.aaps.plugins.sync.SyncStrings
@@ -315,7 +316,7 @@ class SmsCommunicatorPlugin(
             // earlier command is refused as well.
             if (!pumpOwnership.mayCommandPump && !readsOnly(divided)) {
                 messageToConfirm = null
-                sendSMS(Sms(receivedSms.phoneNumber, rh.gs(CoreUiStrings.loop_pump_on_other_device)))
+                sendSMS(Sms(receivedSms.phoneNumber, rh.gs(pumpOwnership.noPumpText())))
                 notifyMessagesChanged()
                 return
             }

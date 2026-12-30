@@ -97,9 +97,12 @@ object PhoneLoanMachine {
     private fun takingBack(state: PhoneLoanState.TakingBack, event: PhoneLoanEvent): Decision = when (event) {
         is PhoneLoanEvent.PumpTaken         ->
             if (event.epoch != state.epoch) Decision(state)
-            else Decision(PhoneLoanState.Home(state.epoch), listOf(PhoneLoanEffect.ClearAlert(LoanAlert.CANT_REACH_PUMP), PhoneLoanEffect.ResumeLoop))
-        is PhoneLoanEvent.PumpTakeFailed    -> if (event.epoch != state.epoch) Decision(state) else Decision(state, listOf(PhoneLoanEffect.Alert(LoanAlert.CANT_REACH_PUMP)))
-        is PhoneLoanEvent.PumpReturnLate    -> if (event.epoch != state.epoch) Decision(state) else Decision(state, listOf(PhoneLoanEffect.Alert(LoanAlert.CANT_REACH_PUMP)))
+            else Decision(PhoneLoanState.Home(state.epoch), listOf(PhoneLoanEffect.ClearAlert(LoanAlert.CANT_REACH_PUMP), PhoneLoanEffect.ClearAlert(LoanAlert.READING_PUMP), PhoneLoanEffect.ResumeLoop))
+        is PhoneLoanEvent.PumpTakeFailed    -> if (event.epoch != state.epoch) Decision(state) else Decision(state, cantReachPump())
+        is PhoneLoanEvent.PumpReturnLate    -> if (event.epoch != state.epoch) Decision(state) else Decision(state, cantReachPump())
+        is PhoneLoanEvent.PumpReadLong      ->
+            if (event.epoch != state.epoch) Decision(state)
+            else Decision(state, listOf(PhoneLoanEffect.ClearAlert(LoanAlert.CANT_REACH_PUMP), PhoneLoanEffect.Alert(LoanAlert.READING_PUMP)))
         // Try again, with the same epoch
         is PhoneLoanEvent.TakeBackConfirmed -> Decision(state, listOf(PhoneLoanEffect.Take(state.epoch, state.sessionFromWatch, state.audit)))
         is PhoneLoanEvent.HandBackReceived  -> Decision(state, listOf(PhoneLoanEffect.AckHandBack(event.epoch)))
@@ -108,6 +111,8 @@ object PhoneLoanMachine {
         is PhoneLoanEvent.RecordsReceived   -> if (event.epochOf() < state.epoch) staleWatch(state, event.epochOf()) else Decision(state)
         else                                -> Decision(state)
     }
+
+    private fun cantReachPump() = listOf(PhoneLoanEffect.ClearAlert(LoanAlert.READING_PUMP), PhoneLoanEffect.Alert(LoanAlert.CANT_REACH_PUMP))
 
     /**
      * The watch handed the pump back with its records: they are merged before this is decided. The watch has released
@@ -187,6 +192,9 @@ sealed class PhoneLoanEvent {
 
     /** The pump of loan [epoch] should be back on the phone by now: End was asked, or the take started, a while ago. */
     data class PumpReturnLate(val epoch: Long) : PhoneLoanEvent()
+
+    /** The take of loan [epoch] runs for a while, and the phone is connected and still reads the pump. */
+    data class PumpReadLong(val epoch: Long) : PhoneLoanEvent()
     data class WatchStopped(val epoch: Long, val reason: LoanStopReason) : PhoneLoanEvent()
 
     /** The user confirmed Take Back (or tapped it again while taking back). */
@@ -400,6 +408,9 @@ enum class LoanAlert {
 
     /** The phone could not reach the pump to take it back. */
     CANT_REACH_PUMP,
+
+    /** The phone took the pump back and still reads it. It does not loop until that is done. */
+    READING_PUMP,
 
     /** The watch ends, and the pump did not come back to the phone yet. */
     HAND_BACK_LATE

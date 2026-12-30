@@ -73,6 +73,7 @@ import app.aaps.core.objects.extensions.with
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.icons.IcLoopClosed
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
+import app.aaps.core.ui.extensions.noPumpText
 import app.aaps.plugins.aps.ApsStrings
 import app.aaps.plugins.aps.loop.events.EventLoopSetLastRunGui
 import app.aaps.plugins.aps.loop.extensions.jsonObject
@@ -559,7 +560,7 @@ class LoopPlugin(
             // running mode reconcile, which could cancel a temp basal.
             if (!pumpOwnership.mayCommandPump) {
                 aapsLogger.debug(LTag.APS, "Loop: the pump is on the other device")
-                rxBus.send(EventLoopSetLastRunGui(rh.gs(CoreUiStrings.loop_pump_on_other_device)))
+                rxBus.send(EventLoopSetLastRunGui(rh.gs(pumpOwnership.noPumpText())))
                 return@withContext
             }
             // Reconcile before reading the mode: reads are pure now, so this is what makes the loop act on

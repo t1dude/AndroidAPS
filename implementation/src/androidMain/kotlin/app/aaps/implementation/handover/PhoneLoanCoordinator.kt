@@ -39,6 +39,7 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventMobileToWear
+import app.aaps.core.interfaces.rx.events.EventPumpStatusChanged
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.sharedPreferences.KeyValueStore
 import app.aaps.core.interfaces.stats.TddCalculator
@@ -142,6 +143,12 @@ class PhoneLoanCoordinator(
     /** The pump should be back on the phone this long after End, and after the start of a take. */
     internal var returnLateMs = RETURN_LATE_MS
 
+    /** The time between two looks at a take that takes long. */
+    internal var takeCheckMs = TAKE_CHECK_MS
+
+    /** When the pump driver last said what it does. A long read says so at every record. */
+    @Volatile private var lastPumpWork = 0L
+
     /** At app start, after the plugins. Picks up a loan that was running when the app stopped. */
     fun start() {
         if (started) return
@@ -151,6 +158,9 @@ class PhoneLoanCoordinator(
         scope.launch { rxBus.toFlow(EventData.LoanStartRefused::class).collect { if (fresh(it.header)) _refusals.tryEmit(it.reason) } }
         scope.launch { rxBus.toFlow(EventData.LoanEndRefused::class).collect { onEndRefused(it) } }
         scope.launch { rxBus.toFlow(EventData.LoanPing::class).collect { onPing(it) } }
+        scope.launch {
+            rxBus.toFlow(EventPumpStatusChanged::class).collect { if (it.status == EventPumpStatusChanged.Status.PERFORMING) lastPumpWork = dateUtil.now() }
+        }
         scope.launch { watchOtherController() }
         scope.launch { sendReadingsToWatch() }
         scope.launch { resume() }
@@ -194,9 +204,23 @@ class PhoneLoanCoordinator(
         returnLateTimer?.cancel()
         returnLateTimer = scope.launch {
             delay(returnLateMs)
-            decide(PhoneLoanEvent.PumpReturnLate(epoch))
+            if (_state.value is PhoneLoanState.TakingBack) watchTake(epoch) else decide(PhoneLoanEvent.PumpReturnLate(epoch))
         }
     }
+
+    /** Says once that the phone still reads the pump, and alerts when the read stops or never started. */
+    private suspend fun watchTake(epoch: Long) {
+        var wasReading: Boolean? = null
+        while (true) {
+            val reading = readsPump()
+            if (reading != wasReading) decide(if (reading) PhoneLoanEvent.PumpReadLong(epoch) else PhoneLoanEvent.PumpReturnLate(epoch))
+            wasReading = reading
+            delay(takeCheckMs)
+        }
+    }
+
+    private fun readsPump(): Boolean =
+        activePlugin.activePump.isConnected() && dateUtil.now() - lastPumpWork < PUMP_WORK_FRESH_MS
 
     override fun takeBack() {
         scope.launch {
@@ -395,10 +419,12 @@ class PhoneLoanCoordinator(
             return PhoneLoanEvent.PumpTakeFailed(epoch)
         }
         // The watch's session from its hand back; without it (Take Back, or it could not be read) this phone's own
-        val session = if (sessionFromWatch) readHandBack(epoch)?.session else null
+        val handBack = if (sessionFromWatch) readHandBack(epoch) else null
+        val session = handBack?.session
         val checkInsulin = audit || (sessionFromWatch && session == null)
         // Not released: an earlier try took it already, or the loan was given up before the pump was let go
-        if (pump.isReleased && !pump.take(session)) return PhoneLoanEvent.PumpTakeFailed(epoch)
+        val recordsComplete = handBack != null && !checkInsulin && !handBack.records.more
+        if (pump.isReleased && !pump.take(session, recordsComplete)) return PhoneLoanEvent.PumpTakeFailed(epoch)
         val read = ownership.handOff {
             // At a Take Back the watch's temp basal may still run
             if (checkInsulin) commandQueue.cancelTempBasal(enforceNew = true)
@@ -634,6 +660,7 @@ class PhoneLoanCoordinator(
             LoanAlert.NO_UPDATES            -> R.string.loan_no_updates
             LoanAlert.WATCH_STOPPED         -> R.string.loan_watch_stopped
             LoanAlert.CANT_REACH_PUMP       -> R.string.loan_cant_reach_pump
+            LoanAlert.READING_PUMP          -> R.string.loan_reading_pump
             LoanAlert.HAND_BACK_LATE        -> R.string.loan_hand_back_late
         }
         notificationManager.post(notificationId(alert), rh.gs(text))
@@ -644,6 +671,7 @@ class PhoneLoanCoordinator(
         LoanAlert.NO_UPDATES            -> NotificationId.LOAN_NO_UPDATES
         LoanAlert.WATCH_STOPPED         -> NotificationId.LOAN_WATCH_STOPPED
         LoanAlert.CANT_REACH_PUMP       -> NotificationId.LOAN_CANT_REACH_PUMP
+        LoanAlert.READING_PUMP          -> NotificationId.LOAN_READING_PUMP
         LoanAlert.HAND_BACK_LATE        -> NotificationId.LOAN_HAND_BACK_LATE
     }
 
@@ -674,6 +702,8 @@ class PhoneLoanCoordinator(
         private const val LENDING_TIMEOUT_MS = 60_000L
         private const val NO_UPDATES_MS = 30 * 60_000L
         private const val RETURN_LATE_MS = 60_000L
+        private const val TAKE_CHECK_MS = 5_000L
+        private const val PUMP_WORK_FRESH_MS = 30_000L
         private const val QUEUE_EMPTY_WAIT_MS = 60_000L
         private const val POLL_MS = 500L
         private const val OTHER_CONTROLLER_POLL_MS = 30_000L

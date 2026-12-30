@@ -321,7 +321,10 @@ class PhoneLoanCoordinator(
     private suspend fun requestRefusal(request: EventData.LoanRequest): LoanRefusal? {
         if (ownership.current !is PhoneLoanState.Home) return null // the machine answers BUSY
         startRefusal()?.let { return it }
-        if (request.versionName != config.VERSION_NAME || request.databaseVersion != persistenceLayer.databaseVersion) return LoanRefusal.VERSION_MISMATCH
+        if (request.versionName != config.VERSION_NAME || request.commit != config.HEAD || request.databaseVersion != persistenceLayer.databaseVersion) {
+            aapsLogger.warn(LTag.PUMP, "AAPS on watch: the watch has ${request.versionName} ${request.commit}, this phone has ${config.VERSION_NAME} ${config.HEAD}")
+            return LoanRefusal.VERSION_MISMATCH
+        }
         if (request.timeZone != TimeZone.getDefault().id) return LoanRefusal.TIME_ZONE_DIFFERS
         if (abs(request.header.sentAt - dateUtil.now()) > LoanData.MAX_CLOCK_OFFSET_MS) return LoanRefusal.CLOCK_OFF
         return null

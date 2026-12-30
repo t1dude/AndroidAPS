@@ -33,6 +33,7 @@ android {
         minSdk = Versions.wearMinSdk
         targetSdk = Versions.wearTargetSdk
 
+        buildConfigField("String", "HEAD", "\"${providers.gitDescribe()}\"")
         buildConfigField("String", "BUILDVERSION", "\"${providers.gitDescribe()}-${generateDate()}\"")
     }
 

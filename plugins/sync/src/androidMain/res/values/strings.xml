@@ -379,7 +379,7 @@
     <string name="loan_refusal_delivery_uncertain">AAPS can not tell if the last command reached the pump.</string>
     <string name="loan_refusal_loop_not_closed">The loop must run as closed loop or LGS.</string>
     <string name="loan_refusal_no_profile">No profile is active.</string>
-    <string name="loan_refusal_version_mismatch">The phone and the watch have different AAPS versions.</string>
+    <string name="loan_refusal_version_mismatch">The phone and the watch run different AAPS builds. Install the same build on both.</string>
     <string name="loan_refusal_clock_off">The clocks of the phone and the watch differ.</string>
     <string name="loan_refusal_time_zone_differs">The phone and the watch are in different time zones.</string>
     <string name="loan_refusal_watch_battery_low">The battery of the watch is too low.</string>

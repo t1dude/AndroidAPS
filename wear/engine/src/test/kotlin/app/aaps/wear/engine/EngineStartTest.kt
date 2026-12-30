@@ -116,7 +116,7 @@ class EngineStartTest {
         val link = mock<LoanLink>()
         whenever(link.received).thenReturn(emptyFlow())
         runBlocking { whenever(link.put(any(), any())).thenReturn(true) }
-        WatchLoan.install(context, "4.0.0-test", send = {}, link = link, engine = mock(), checks = mock(), log = AAPSLoggerTest())
+        WatchLoan.install(context, "4.0.0-test", "test", send = {}, link = link, engine = mock(), checks = mock(), log = AAPSLoggerTest())
     }
 
     private fun graph(): EngineGraph = createGraphFactory<EngineGraph.Factory>().create(
@@ -124,7 +124,7 @@ class EngineStartTest {
         context = RuntimeEnvironment.getApplication(),
         memberInjector = MetroMemberInjector { false },
         databaseConfig = DatabaseConfig.IN_MEMORY,
-        buildInfo = EngineBuildInfo(versionName = "4.0.0-test", buildVersion = "test", applicationId = "info.nightscout.androidaps", buildType = "debug", debug = true),
+        buildInfo = EngineBuildInfo(versionName = "4.0.0-test", commit = "test", buildVersion = "test", applicationId = "info.nightscout.androidaps", buildType = "debug", debug = true),
         companion = object : CompanionLink {
             override fun sendToPhone(data: EventData) = Unit
             override fun deliverToCompanion(data: EventData) = Unit

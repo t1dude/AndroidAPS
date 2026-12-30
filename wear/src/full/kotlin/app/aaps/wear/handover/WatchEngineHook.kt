@@ -41,6 +41,7 @@ object WatchEngineHook {
     fun install(context: Context, memberInjector: MetroMemberInjector, rxBus: RxBus, aapsLogger: AAPSLogger, isBatteryRestricted: () -> Boolean) {
         val buildInfo = EngineBuildInfo(
             versionName = BuildConfig.VERSION_NAME,
+            commit = BuildConfig.HEAD,
             buildVersion = BuildConfig.BUILDVERSION,
             applicationId = BuildConfig.APPLICATION_ID,
             buildType = BuildConfig.BUILD_TYPE,

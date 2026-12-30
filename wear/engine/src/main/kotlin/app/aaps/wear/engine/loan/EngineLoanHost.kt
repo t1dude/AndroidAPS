@@ -96,6 +96,9 @@ class EngineLoanHost(
         onBack = ::onPumpBack
     )
     private var retryJob: Job? = null
+    private val ownReadingWait = OwnReadingWait { at ->
+        persistenceLayer.getBgReadingsDataFromTimeToTime(at - SAME_READING_MS, at + SAME_READING_MS, ascending = true).isNotEmpty()
+    }
     private var cantReachPump = false
     private var alarmedForLoop = 0L
     private var batteryWarned = false
@@ -143,16 +146,23 @@ class EngineLoanHost(
 
     /**
      * A reading of the phone's sensor link. The watch's own reading of the same time comes from the same sensor; when
-     * it has not come a minute later, the loop runs on the phone's, so a missed reading does not stop the loop.
+     * it has not come a minute later, the loop runs on the phone's, so a missed reading does not stop the loop. The
+     * watch must not sleep in between, or the wait stops with it: the wake lock is taken before this returns.
      */
     fun onPhoneReading(reading: EventData.LoanPhoneReading) {
+        val wakeLock = context.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AndroidAPS:PhoneReading")
+            .apply { acquire(PHONE_READING_WAKE_LOCK_MS) }
         scope.launch {
-            delay(PHONE_READING_WAIT_MS)
-            val near = persistenceLayer.getBgReadingsDataFromTimeToTime(reading.timestamp - SAME_READING_MS, reading.timestamp + SAME_READING_MS, ascending = true)
-            if (near.isNotEmpty()) return@launch
-            val trend = TrendArrow.entries.firstOrNull { it.name == reading.trendArrow } ?: TrendArrow.NONE
-            watchG7Source.store(listOf(GV(timestamp = reading.timestamp, value = reading.mgdl, raw = null, noise = null, trendArrow = trend, sourceSensor = SourceSensor.DEXCOM_G7)))
-            aapsLogger.info(LTag.PUMP, "AAPS on watch: the watch missed the reading of ${reading.timestamp}: the phone's is used")
+            try {
+                if (!ownReadingWait.isMissed(reading.timestamp)) return@launch
+                val trend = TrendArrow.entries.firstOrNull { it.name == reading.trendArrow } ?: TrendArrow.NONE
+                watchG7Source.store(listOf(GV(timestamp = reading.timestamp, value = reading.mgdl, raw = null, noise = null, trendArrow = trend, sourceSensor = SourceSensor.DEXCOM_G7)))
+                aapsLogger.info(LTag.PUMP, "AAPS on watch: the watch missed the reading of ${reading.timestamp}: the phone's is used")
+                delay(LOOP_START_MS)
+            } finally {
+                if (wakeLock.isHeld) wakeLock.release()
+            }
         }
     }
 
@@ -372,8 +382,9 @@ class EngineLoanHost(
         /** A bolus or a loop makes several records at once: they go together. */
         private const val CHANGE_WAIT_MS = 3_000L
 
-        /** How long the watch waits for its own reading before it takes the phone's. */
-        private const val PHONE_READING_WAIT_MS = 60_000L
+        /** The loop starts some seconds after a reading is stored, and its pump command keeps the watch awake itself. */
+        private const val LOOP_START_MS = 30_000L
+        private const val PHONE_READING_WAKE_LOCK_MS = OwnReadingWait.WAIT_MS + LOOP_START_MS + 30_000L
 
         /** Readings this close in time are the same reading. */
         private const val SAME_READING_MS = 150_000L

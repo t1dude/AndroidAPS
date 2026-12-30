@@ -947,7 +947,9 @@ sealed class EventData : Event() {
         /** The version name of the watch app and its database version, which must be the phone's. */
         val versionName: String,
         val databaseVersion: Int,
-        val timeZone: String
+        val timeZone: String,
+        /** The commit the watch app was built from, which must be the phone's. Empty: a build that does not send it. */
+        val commit: String = ""
     ) : EventData()
 
     /** Mobile -> Wear: the phone does not lend the pump for [requestId]. */

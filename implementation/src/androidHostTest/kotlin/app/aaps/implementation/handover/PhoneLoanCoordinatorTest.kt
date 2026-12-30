@@ -117,6 +117,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
         whenever(handover.deliveredInsulin()).thenReturn(10.0)
         whenever(handover.otherControllerAt).thenReturn(MutableStateFlow(null))
         whenever(config.VERSION_NAME).thenReturn("test")
+        whenever(config.HEAD).thenReturn("a1b2c3d")
         whenever(preferences.isExportableKey(any())).thenReturn(true)
         whenever(preferences.get(any<StringNonPreferenceKey>())).thenReturn("")
         whenever(settings.getAll()).thenReturn(mapOf("a_key" to 5))
@@ -152,8 +153,8 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
 
     private fun header(epoch: Long) = EventData.LoanHeader(LOAN_PROTOCOL, epoch, "message-${messages++}", dateUtil.now())
 
-    private fun request(versionName: String = "test") =
-        EventData.LoanRequest(header(0), "watch:1", versionName, 1, TimeZone.getDefault().id)
+    private fun request(versionName: String = "test", commit: String = "a1b2c3d") =
+        EventData.LoanRequest(header(0), "watch:1", versionName, 1, TimeZone.getDefault().id, commit)
 
     private suspend fun fromWatch(slot: LoanSlot, text: String) = link.incoming.emit(LoanLink.Item(slot, text))
 
@@ -203,6 +204,16 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
     @Test
     fun `a watch with another version gets no pump`() = runBlocking<Unit> {
         ask({ request(versionName = "other") }) { sent.any { it is EventData.LoanRefused } }
+
+        assertThat(sent.filterIsInstance<EventData.LoanRefused>().first().reason).isEqualTo(LoanRefusal.VERSION_MISMATCH)
+        assertThat(ownership.mayCommandPump).isTrue()
+        verifyBlocking(handover, never()) { release() }
+    }
+
+    /** A real evening: the phone app was updated and the watch app was not. Both had the same version name. */
+    @Test
+    fun `a watch with another build of the same version gets no pump`() = runBlocking<Unit> {
+        ask({ request(commit = "d4e5f6a") }) { sent.any { it is EventData.LoanRefused } }
 
         assertThat(sent.filterIsInstance<EventData.LoanRefused>().first().reason).isEqualTo(LoanRefusal.VERSION_MISMATCH)
         assertThat(ownership.mayCommandPump).isTrue()

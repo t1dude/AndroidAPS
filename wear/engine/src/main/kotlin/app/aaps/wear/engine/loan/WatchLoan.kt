@@ -88,6 +88,7 @@ object WatchLoan {
     private lateinit var log: AAPSLogger
     private lateinit var engine: Engine
     private lateinit var versionName: String
+    private lateinit var commit: String
     private lateinit var checks: Checks
 
     /** What the rest of the watch app knows, for the checks of a start. */
@@ -123,12 +124,13 @@ object WatchLoan {
 
     val mayCommandPump: Boolean get() = _state.value.mayCommandPump
 
-    fun install(context: Context, versionName: String, send: (EventData) -> Unit, link: LoanLink, engine: Engine, checks: Checks, log: AAPSLogger) {
+    fun install(context: Context, versionName: String, commit: String, send: (EventData) -> Unit, link: LoanLink, engine: Engine, checks: Checks, log: AAPSLogger) {
         this.context = context.applicationContext
         this.store = FileLoanStateStore(this.context)
         this.send = send
         this.engine = engine
         this.versionName = versionName
+        this.commit = commit
         this.link = link
         this.checks = checks
         this.log = log
@@ -321,7 +323,7 @@ object WatchLoan {
         for (effect in effects) {
             when (effect) {
                 is WatchLoanEffect.SendRequest        -> {
-                    send(EventData.LoanRequest(header(_state.value.knownEpoch), effect.requestId, versionName, DATABASE_VERSION, TimeZone.getDefault().id))
+                    send(EventData.LoanRequest(header(_state.value.knownEpoch), effect.requestId, versionName, DATABASE_VERSION, TimeZone.getDefault().id, commit))
                     requestTimer?.cancel()
                     requestTimer = scope.launch {
                         delay(REQUEST_TIMEOUT_MS)

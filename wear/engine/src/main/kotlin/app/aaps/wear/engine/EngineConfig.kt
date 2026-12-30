@@ -41,7 +41,7 @@ class EngineConfig(private val buildInfo: EngineBuildInfo, private val context: 
     override val PUMPDRIVERS = true
     override val FLAVOR = "full"
     override val VERSION_NAME = buildInfo.versionName
-    override val HEAD = buildInfo.buildVersion
+    override val HEAD = buildInfo.commit
     override val COMMITTED = true
     override val BUILD_VERSION = buildInfo.buildVersion
     override val REMOTE: String = ""

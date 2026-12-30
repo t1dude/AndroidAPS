@@ -67,7 +67,7 @@ object WatchEngine : WatchLoan.Engine {
         this.buildInfo = buildInfo
         this.companion = companion
         this.log = log
-        WatchLoan.install(this.context, buildInfo.versionName, companion::sendToPhone, WearLoanLink(this.context, LoanSlot.Sender.WATCH, log), this, checks, log)
+        WatchLoan.install(this.context, buildInfo.versionName, buildInfo.commit, companion::sendToPhone, WearLoanLink(this.context, LoanSlot.Sender.WATCH, log), this, checks, log)
         // The watch took a grant, and the app stopped or restarted before the engine started from it
         val held = WatchLoan.state.value as? WatchLoanState.Holding
         val grant = pendingGrant()?.takeIf { it.epoch == held?.epoch }

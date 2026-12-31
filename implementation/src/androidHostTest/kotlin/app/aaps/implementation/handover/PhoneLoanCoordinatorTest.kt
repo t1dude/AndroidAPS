@@ -335,7 +335,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
     @Test
     fun `a record that can not be stored does not keep the pump from coming back`() = runBlocking<Unit> {
         val grant = lend()
-        val bolus = BS(id = 4, timestamp = 1_000L, amount = 2.0, type = BS.Type.NORMAL, iCfg = someICfg, ids = IDs(pumpType = PumpType.MEDTRUM_NANO, pumpSerial = "TEST", pumpId = 99))
+        val bolus = BS(id = 4, timestamp = 1_000L, amount = 2.0, type = BS.Type.NORMAL, iCfg = someICfg, ids = IDs(pumpType = PumpType.GENERIC_AAPS.id, pumpSerial = "TEST", pumpId = 99))
         whenever(persistenceLayer.syncPumpBolus(any(), anyOrNull())).thenThrow(IllegalArgumentException("broken"))
         val records = LoanRecordBatch(grant.epoch, 1, 0, boluses = listOf(LoanRecord(4, original = false, bolus)))
 

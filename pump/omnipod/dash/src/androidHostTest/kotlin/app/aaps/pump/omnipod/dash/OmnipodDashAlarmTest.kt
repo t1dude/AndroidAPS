@@ -1,7 +1,5 @@
 package app.aaps.pump.omnipod.dash
 
-import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
-import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.alerts.AlertLifetime
 import app.aaps.core.interfaces.alerts.AlertSeverity
 import app.aaps.core.interfaces.notifications.NotificationManager
@@ -40,6 +38,7 @@ import app.aaps.pump.omnipod.common.keys.DashStringNonPreferenceKey
 import app.aaps.pump.omnipod.common.queue.command.CommandDeactivatePod
 import app.aaps.pump.omnipod.dash.driver.OmnipodDashManagerImpl
 import app.aaps.pump.omnipod.dash.handover.DashHandover
+import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import app.aaps.pump.omnipod.dash.history.DashHistory
 import app.aaps.pump.omnipod.dash.ui.compose.DashPodFaultTexts
 import app.aaps.shared.tests.AAPSLoggerTest
@@ -93,7 +92,7 @@ class OmnipodDashAlarmTest {
 
         assertThat(alerts.raised).isEmpty()
         verifyBlocking(pumpSync, timeout(2_000)) {
-            insertAnnouncement(error = eq("Pod fault\nRef: test"), pumpId = any(), pumpType = eq(PumpType.OMNIPOD_DASH), pumpSerial = eq("2"))
+            insertAnnouncement(error = eq("Pod fault\nRef: test"), pumpId = any(), pumpType = eq(OmnipodDashPumpModel), pumpSerial = eq("2"))
         }
     }
 

@@ -566,8 +566,8 @@ class PhoneLoanCoordinator(
     // The slots of the watch
 
     private suspend fun onItem(item: LoanLink.Item) {
-        heardUser()
         try {
+            heardUser()
             when (item.slot) {
                 LoanSlot.RECORDS   -> LoanData.decodeBatch(item.text)?.let { onBatch(it) } ?: aapsLogger.error(LTag.PUMP, "AAPS on watch: a record batch could not be read")
                 LoanSlot.HAND_BACK -> LoanData.decodeHandBack(item.text)?.let { onHandBack(it, item.text) } ?: aapsLogger.error(LTag.PUMP, "AAPS on watch: the hand back could not be read")

@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 
 import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.configuration.ExternalOption
+import app.aaps.core.interfaces.configuration.ExternalOptionCatalogue
 import app.aaps.core.interfaces.configuration.ExternalOptions
 import app.aaps.core.interfaces.configuration.InitProgress
 import app.aaps.core.keys.interfaces.AppPlatform
@@ -29,7 +31,11 @@ import kotlinx.coroutines.flow.update
 @ContributesBinding(AppScope::class, binding = binding<Config>())
 @SingleIn(AppScope::class)
 @Inject
-class EngineConfig(private val buildInfo: EngineBuildInfo, private val context: Context) : Config {
+class EngineConfig(
+    private val buildInfo: EngineBuildInfo,
+    private val context: Context,
+    private val optionCatalogues: Set<ExternalOptionCatalogue>
+) : Config {
 
     override val SUPPORTED_NS_VERSION = 150000
     override val APS = true
@@ -89,8 +95,9 @@ class EngineConfig(private val buildInfo: EngineBuildInfo, private val context: 
     override fun isEngineeringMode(): Boolean =
         context.getSharedPreferences(STATE_FILE, Context.MODE_PRIVATE).getBoolean(ENGINEERING_MODE_KEY, false)
     override fun isDev(): Boolean = (VERSION.contains("-") || VERSION.matches(Regex(".*[a-zA-Z]+.*"))) && !VERSION.contains("-beta") && !VERSION.contains("-rc")
-    override fun isEnabled(option: ExternalOptions): Boolean = option == ExternalOptions.ENGINEERING_MODE && isEngineeringMode()
-    override fun useOnce(option: ExternalOptions): Boolean = false
+    override val externalOptions: List<ExternalOption> by lazy { optionCatalogues.flatMap { it.options() } }
+    override fun isEnabled(option: ExternalOption): Boolean = option == ExternalOptions.ENGINEERING_MODE && isEngineeringMode()
+    override fun useOnce(option: ExternalOption): Boolean = false
 
     companion object {
 

@@ -198,6 +198,7 @@ class GraphScopeStabilityTest {
             "profileUtil",
             "profiler",
             "protectionCheck",
+            "pumpModels",
             "pumpStatusProvider",
             "quickWizard",
             "rateLimit",

@@ -1,6 +1,5 @@
 package app.aaps.pump.omnipod.dash
 
-import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationManager
@@ -106,7 +105,7 @@ class OmnipodDashCommandConfirmationTest {
 
         sut.handleCommandConfirmation(confirmation(success = true))
 
-        verifyBlocking(pumpSync) { syncStopTemporaryBasalWithPumpId(eq(CREATED_AT), eq(HISTORY_ID), eq(PumpType.OMNIPOD_DASH), any(), any()) }
+        verifyBlocking(pumpSync) { syncStopTemporaryBasalWithPumpId(eq(CREATED_AT), eq(HISTORY_ID), eq(OmnipodDashPumpModel), any(), any()) }
         verifyBlocking(commandQueue, timeout(2_000)) { customCommand(any<CommandDisableSuspendAlerts>()) }
         verify(podStateManager).basalProgram = basalProgram
         verify(podStateManager).tempBasal = null
@@ -175,7 +174,7 @@ class OmnipodDashCommandConfirmationTest {
         sut.handleCommandConfirmation(confirmation(success = true))
 
         verify(rxBus).send(any<EventProfileChangeRequested>())
-        verifyBlocking(pumpSync) { syncStopTemporaryBasalWithPumpId(eq(CREATED_AT), eq(HISTORY_ID), eq(PumpType.OMNIPOD_DASH), any(), any()) }
+        verifyBlocking(pumpSync) { syncStopTemporaryBasalWithPumpId(eq(CREATED_AT), eq(HISTORY_ID), eq(OmnipodDashPumpModel), any(), any()) }
         verifyBlocking(commandQueue, timeout(2_000)) { customCommand(any<CommandDisableSuspendAlerts>()) }
     }
 
@@ -217,7 +216,7 @@ class OmnipodDashCommandConfirmationTest {
 
         verifyBlocking(pumpSync) {
             syncTemporaryBasalWithPumpId(
-                any(), any(), any(), eq(true), eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), any(), eq(PumpType.OMNIPOD_DASH), any()
+                any(), any(), any(), eq(true), eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), any(), eq(OmnipodDashPumpModel), any()
             )
         }
     }
@@ -249,7 +248,7 @@ class OmnipodDashCommandConfirmationTest {
 
         verifyBlocking(pumpSync) {
             syncTemporaryBasalWithPumpId(
-                eq(STOPPED_AT), any(), any(), eq(true), eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), eq(STOPPED_AT), eq(PumpType.OMNIPOD_DASH), any()
+                eq(STOPPED_AT), any(), any(), eq(true), eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), eq(STOPPED_AT), eq(OmnipodDashPumpModel), any()
             )
         }
         // Used once: a later record must not start in the past.
@@ -293,7 +292,7 @@ class OmnipodDashCommandConfirmationTest {
 
         verifyBlocking(pumpSync, timeout(2_000)) {
             syncTemporaryBasalWithPumpId(
-                eq(STOPPED_AT), any(), any(), eq(true), eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), eq(STOPPED_AT), eq(PumpType.OMNIPOD_DASH), any()
+                eq(STOPPED_AT), any(), any(), eq(true), eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), eq(STOPPED_AT), eq(OmnipodDashPumpModel), any()
             )
         }
     }

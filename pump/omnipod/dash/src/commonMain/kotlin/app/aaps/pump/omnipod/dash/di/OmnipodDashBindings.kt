@@ -1,7 +1,6 @@
 package app.aaps.pump.omnipod.dash.di
 
 import app.aaps.core.interfaces.configuration.Config
-import app.aaps.core.interfaces.configuration.ExternalOptions
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.pump.ble.BleCentral
@@ -18,6 +17,7 @@ import app.aaps.pump.omnipod.common.bledriver.comm.interfaces.device.BleDeviceMa
 import app.aaps.pump.omnipod.common.bledriver.comm.interfaces.session.BleConnectionFactory
 import app.aaps.pump.omnipod.common.bledriver.pod.state.OmnipodDashPodStateManager
 import app.aaps.pump.omnipod.common.bledriver.pod.state.OmnipodDashPodStateManagerImpl
+import app.aaps.pump.omnipod.dash.OmnipodDashOptions
 import app.aaps.pump.omnipod.dash.handover.DashLoanGuard
 import app.aaps.pump.omnipod.emulator.PodEmulator
 import app.aaps.pump.omnipod.emulator.PodEmulatorPeripheral
@@ -66,7 +66,7 @@ object OmnipodDashBindings {
         pumpEmulators: PumpEmulators,
         phone: BleCentral
     ): BleCentral {
-        if (!config.isEnabled(ExternalOptions.EMULATE_OMNIPOD_DASH)) return phone
+        if (!config.isEnabled(OmnipodDashOptions.EMULATE_OMNIPOD_DASH)) return phone
         aapsLogger.debug(LTag.PUMPEMULATOR, "Omnipod Dash emulator active - real Bluetooth is not used")
         val central = EmulatedBleCentral(aapsLogger)
         lateinit var pod: PodEmulatorPeripheral

@@ -22,7 +22,7 @@ import app.aaps.core.data.model.TDD
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.model.TT
 import app.aaps.core.data.model.UE
-import app.aaps.core.data.pump.defs.PumpType
+import app.aaps.core.data.pump.defs.PumpModelId
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.LogSource
 import app.aaps.core.data.ue.Sources
@@ -1149,7 +1149,7 @@ class PersistenceLayerImpl(
         }
     }
 
-    override suspend fun syncPumpStopExtendedBolusWithPumpId(timestamp: Long, endPumpId: Long?, pumpType: PumpType, pumpSerial: String): PersistenceLayer.TransactionResult<EB> = withContext(aapsIoDispatcher) {
+    override suspend fun syncPumpStopExtendedBolusWithPumpId(timestamp: Long, endPumpId: Long?, pumpType: PumpModelId, pumpSerial: String): PersistenceLayer.TransactionResult<EB> = withContext(aapsIoDispatcher) {
         try {
             val result = repository.runTransactionForResultSuspend(SyncPumpCancelExtendedBolusIfAnyTransaction(timestamp, endPumpId, pumpType.toDb(), pumpSerial))
             val transactionResult = PersistenceLayer.TransactionResult<EB>()
@@ -1836,7 +1836,7 @@ class PersistenceLayerImpl(
         }
     }
 
-    override suspend fun syncPumpCancelTemporaryBasalIfAny(timestamp: Long, endPumpId: Long?, pumpType: PumpType, pumpSerial: String): PersistenceLayer.TransactionResult<TB> = withContext(aapsIoDispatcher) {
+    override suspend fun syncPumpCancelTemporaryBasalIfAny(timestamp: Long, endPumpId: Long?, pumpType: PumpModelId, pumpSerial: String): PersistenceLayer.TransactionResult<TB> = withContext(aapsIoDispatcher) {
         try {
             val result = repository.runTransactionForResultSuspend(SyncPumpCancelTemporaryBasalIfAnyTransaction(timestamp, endPumpId, pumpType.toDb(), pumpSerial))
             val transactionResult = PersistenceLayer.TransactionResult<TB>()
@@ -1866,7 +1866,7 @@ class PersistenceLayerImpl(
         }
     }
 
-    override suspend fun syncPumpInvalidateTemporaryBasalWithPumpId(pumpId: Long, pumpType: PumpType, pumpSerial: String): PersistenceLayer.TransactionResult<TB> = withContext(aapsIoDispatcher) {
+    override suspend fun syncPumpInvalidateTemporaryBasalWithPumpId(pumpId: Long, pumpType: PumpModelId, pumpSerial: String): PersistenceLayer.TransactionResult<TB> = withContext(aapsIoDispatcher) {
         try {
             val result = repository.runTransactionForResultSuspend(InvalidateTemporaryBasalTransactionWithPumpId(pumpId, pumpType.toDb(), pumpSerial))
             val transactionResult = PersistenceLayer.TransactionResult<TB>()

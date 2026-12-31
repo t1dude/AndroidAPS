@@ -51,6 +51,7 @@ import app.aaps.implementation.handover.FileLoanStateStore
 import app.aaps.implementation.handover.LoanRecordMerger
 import app.aaps.implementation.pump.PumpEnactResultObject
 import app.aaps.pump.medtrum.MedtrumPlugin
+import app.aaps.pump.medtrum.MedtrumPumpModel
 import app.aaps.pump.medtrum.comm.enums.MedtrumPumpState
 import app.aaps.pump.medtrum.handover.MedtrumSession
 import app.aaps.pump.medtrum.keys.MedtrumIntNonKey
@@ -229,7 +230,7 @@ class EngineStartTest {
         val now = System.currentTimeMillis()
         fun bolus(at: Long, pumpId: Long?) = BS(
             timestamp = at, amount = 2.0, type = BS.Type.NORMAL, iCfg = ICfg("test", 45, 7.0, 1.0),
-            ids = IDs(pumpType = PumpType.MEDTRUM_NANO, pumpSerial = "TEST", temporaryId = now, pumpId = pumpId)
+            ids = IDs(pumpType = MedtrumPumpModel.MEDTRUM_NANO.id, pumpSerial = "TEST", temporaryId = now, pumpId = pumpId)
         )
         watch.insertBolusWithTempId(bolus(now, null))
         val confirmed = watch.syncPumpBolusWithTempId(bolus(now - 467, now - 467), BS.Type.NORMAL).updated.single()
@@ -250,7 +251,7 @@ class EngineStartTest {
         val phone = graph().persistenceLayer
         val merger = LoanRecordMerger(phone, FileLoanStateStore(RuntimeEnvironment.getApplication()), AAPSLoggerTest())
         val now = System.currentTimeMillis()
-        val ids = IDs(pumpType = PumpType.MEDTRUM_NANO, pumpSerial = "TEST", pumpId = now)
+        val ids = IDs(pumpType = MedtrumPumpModel.MEDTRUM_NANO.id, pumpSerial = "TEST", pumpId = now)
         fun <T> changed(record: T) = listOf(LoanRecord(900, original = false, record))
         val batch = LoanRecordBatch(
             epoch = 1, sequence = 1, createdAt = 0,
@@ -506,11 +507,11 @@ class EngineStartTest {
     fun theEngineTakesRecordsFromThePhonesPump() = runBlocking {
         val graph = graph()
         graph.registerAnotherPump()
-        val phones = LoanGrant.PumpIdentity(type = PumpType.MEDTRUM_NANO.description, serial = "00aa11bb", since = 1_700_000_000_000L)
+        val phones = LoanGrant.PumpIdentity(type = MedtrumPumpModel.MEDTRUM_NANO.description, serial = "00aa11bb", since = 1_700_000_000_000L)
 
         graph.startEngine(PumpHandover.Driver.MEDTRUM, grant(pumpIdentity = phones))
 
-        assertThat(graph.pumpSync.verifyPumpIdentification(PumpType.MEDTRUM_NANO, "00aa11bb")).isTrue()
+        assertThat(graph.pumpSync.verifyPumpIdentification(MedtrumPumpModel.MEDTRUM_NANO, "00aa11bb")).isTrue()
         // From the phone's time: a temporary basal the phone set before the handover ends on the watch
         assertThat(graph.preferences.get(LongNonKey.ActivePumpChangeTimestamp)).isEqualTo(phones.since)
     }

@@ -14,6 +14,7 @@ import dev.zacsweers.metro.binding
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
@@ -44,6 +45,17 @@ class PhonePumpOwnership(private val store: LoanStateStore) : PumpOwnership {
 
     override val pumpComesBack: Boolean get() = _state.value is PhoneLoanState.TakingBack
 
+    /** When the phone last heard the watch or got a new reading, null before the first time. */
+    @Volatile private var lastSignAt: Long? = null
+
+    /** The watch or the sensor was heard at [now], so the user is near. */
+    fun heardUser(now: Long) {
+        lastSignAt = now
+    }
+
+    override fun isLeftBehind(now: Long): Boolean =
+        current is PhoneLoanState.Lent && lastSignAt?.let { now - it >= LEFT_BEHIND_MS } == true
+
     private val handOffPasses = AtomicInt(0)
 
     /** Writes [state] to the disk, then makes it the current one. False when it could not be written: nothing changed. */
@@ -72,5 +84,11 @@ class PhonePumpOwnership(private val store: LoanStateStore) : PumpOwnership {
         LoanStateStore.Read.Missing    -> PhoneLoanState.Home(0)
         LoanStateStore.Read.Unreadable -> null
         is LoanStateStore.Read.Text    -> LoanStateCodec.decodePhone(read.text)
+    }
+
+    companion object {
+
+        /** Two readings of the sensor were missed, and a minute more. Less than the shortest missed readings alarm. */
+        const val LEFT_BEHIND_MS = 11 * 60_000L
     }
 }

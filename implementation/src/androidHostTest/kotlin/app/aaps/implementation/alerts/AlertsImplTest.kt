@@ -25,6 +25,7 @@ import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.interfaces.alerts.CoreAlert
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.notifications.AapsNotification
 import app.aaps.core.interfaces.notifications.AlarmSound
 import app.aaps.core.interfaces.notifications.AlarmSoundPlayer
@@ -183,6 +184,7 @@ class AlertsImplTest : TestBase() {
     private val activePlugin: ActivePlugin = mock()
     private val pump: PumpWithConcentration = mock()
     private val soundPlayer: AlarmSoundPlayer = mock()
+    private val pumpOwnership: PumpOwnership = mock()
 
     /** The client-control link as the test sets it, with what was sent through it. */
     private val link = object : SharedSilenceLink {
@@ -244,7 +246,7 @@ class AlertsImplTest : TestBase() {
     }
 
     private fun newAlerts() =
-        AlertsImpl(aapsLogger, notificationManager, alertPlatform, preferences, pumpSync, persistenceLayer, config, activePlugin, rh, eventBus, dateUtil, soundPlayer, { link }, scope, { setOf(catalogue) })
+        AlertsImpl(aapsLogger, notificationManager, alertPlatform, preferences, pumpSync, persistenceLayer, config, activePlugin, rh, eventBus, dateUtil, soundPlayer, pumpOwnership, { link }, scope, { setOf(catalogue) })
 
     /** A kind for the tests, named after the alert's key unless a test gives its own. */
     private data class TestKind(
@@ -295,6 +297,82 @@ class AlertsImplTest : TestBase() {
         assertThat(systemPlatform.soundingKey).isEqualTo(card().instanceKey)
         assertThat(alertPlatform.screens).containsExactly("occlusion")
         assertThat(sut.active.value.map { it.key }).containsExactly("occlusion")
+    }
+
+    @Test
+    fun `on a phone left behind an alert has a quiet card, and rings when the user is back`() {
+        whenever(pumpOwnership.isLeftBehind(any())).thenReturn(true)
+        sut.raise(alert())
+
+        assertThat(card().sound).isNull()
+        assertThat(systemPlatform.soundingKey).isNull()
+        assertThat(alertPlatform.screens).isEmpty()
+        assertThat(alertPlatform.ringing).isEmpty()
+
+        whenever(pumpOwnership.isLeftBehind(any())).thenReturn(false)
+        sut.checkLeftBehind()
+
+        assertThat(systemPlatform.soundingKey).isEqualTo(card().instanceKey)
+        assertThat(alertPlatform.screens).containsExactly("occlusion")
+    }
+
+    @Test
+    fun `an alarm that ended while the phone was left behind does not ring later`() {
+        whenever(pumpOwnership.isLeftBehind(any())).thenReturn(true)
+        sut.raise(alert())
+        sut.resolve("pump", "occlusion")
+        whenever(pumpOwnership.isLeftBehind(any())).thenReturn(false)
+
+        sut.checkLeftBehind()
+
+        assertThat(cards()).isEmpty()
+        assertThat(alertPlatform.screens).isEmpty()
+    }
+
+    @Test
+    fun `an alarm that rings becomes quiet when the phone is left behind`() {
+        sut.raise(alert())
+        whenever(pumpOwnership.isLeftBehind(any())).thenReturn(true)
+
+        sut.checkLeftBehind()
+
+        assertThat(systemPlatform.soundingKey).isNull()
+        assertThat(card().sound).isNull()
+        assertThat(sut.alarmScreen.value).isNull()
+    }
+
+    @Test
+    fun `a silence that ends on a phone left behind makes no sound`() {
+        sut.raise(alert())
+        sut.silence("pump", "occlusion", 5)
+        whenever(pumpOwnership.isLeftBehind(any())).thenReturn(true)
+        now += 5 * 60_000L
+
+        sut.checkSilences()
+
+        assertThat(systemPlatform.soundingKey).isNull()
+        assertThat(card().sound).isNull()
+    }
+
+    @Test
+    fun `a failed bolus rings also on a phone that seems left behind`() {
+        whenever(pumpOwnership.isLeftBehind(any())).thenReturn(true)
+
+        sut.raise(alert(kind = CoreAlert.BOLUS_FAILED, key = CoreAlert.BOLUS_FAILED.key, lifetime = AlertLifetime.EVENT))
+
+        assertThat(systemPlatform.soundingKey).isEqualTo(card().instanceKey)
+    }
+
+    @Test
+    fun `an old eat reminder does not ring when the user is back`() {
+        whenever(pumpOwnership.isLeftBehind(any())).thenReturn(true)
+        sut.raise(alert(kind = CoreAlert.EAT_REMINDER, key = CoreAlert.EAT_REMINDER.key, lifetime = AlertLifetime.EVENT))
+        whenever(pumpOwnership.isLeftBehind(any())).thenReturn(false)
+
+        sut.checkLeftBehind()
+
+        assertThat(systemPlatform.soundingKey).isNull()
+        assertThat(alertPlatform.screens).isEmpty()
     }
 
     @Test

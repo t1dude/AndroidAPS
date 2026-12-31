@@ -297,6 +297,11 @@ that fails rings before the next try succeeds.
 - **Watch vibration duration** (decided 2026-12-30): each card of the BG alarms has the usual vibration of the watch, or 3,
   5 or 7 seconds (`WatchVibration`). An alarm carries it in `AlarmRinging.vibrationSeconds`, and the watch vibrates that
   long at each repeat. A warning is no alarm on the watch, so it sends `VibrateForWarning`: the watch vibrates once.
+- **A phone left behind** (AAPS on watch, decided 2026-12-31): while the watch has the pump and the phone has heard neither
+  the watch nor the sensor for 11 minutes (`PumpOwnership.isLeftBehind`), nothing on the phone makes a sound. The cards
+  stay. What is still on rings one minute after the watch or the sensor is heard again, but not an old eat reminder. The
+  answers to a command (a failed bolus) ring always. A watch that stopped looks the same when the phone gets no readings
+  either: the phone is quiet then too.
 - **Three choices per kind:** Ring (the default), Silent (a card, no sound, no alarm screen, the watch not told), Off
   (not shown). A silent card is IMPORTANT at most, never URGENT. An alert that is off stays in `Alerts.active`, so its
   raiser resolves it as any other. A choice changed while the alert is active applies at once. Stored in

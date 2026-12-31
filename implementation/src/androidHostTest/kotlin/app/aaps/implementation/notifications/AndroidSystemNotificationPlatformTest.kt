@@ -8,6 +8,7 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.aaps.core.interfaces.alerts.AlertAnswers
 import app.aaps.core.interfaces.alerts.AlertCard
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.notifications.AapsNotification
 import app.aaps.core.interfaces.notifications.AlarmSound
@@ -18,6 +19,7 @@ import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.ui.IconsProvider
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.implementation.androidNotification.AlarmNotificationManager
@@ -55,6 +57,7 @@ class AndroidSystemNotificationPlatformTest {
     private val alarmSoundPlayer: AlarmSoundPlayer = mock()
     private val notificationHolder: NotificationHolder = mock()
     private val iconsProvider: IconsProvider = mock()
+    private val pumpOwnership: PumpOwnership = mock()
 
     private lateinit var sut: AndroidSystemNotificationPlatform
 
@@ -69,7 +72,9 @@ class AndroidSystemNotificationPlatformTest {
             iconsProvider = iconsProvider,
             notificationHolder = { notificationHolder },
             alarmNotificationManager = { alarmNotificationManager },
-            alarmSoundPlayer = { alarmSoundPlayer }
+            alarmSoundPlayer = { alarmSoundPlayer },
+            pumpOwnership = pumpOwnership,
+            dateUtil = mock<DateUtil>()
         )
     }
 
@@ -282,5 +287,21 @@ class AndroidSystemNotificationPlatformTest {
         // The same instance key, so it replaces the first in the tray
         sut.show(notification(NotificationLevel.IMPORTANT), "Warning")
         assertThat(tray.allNotifications.single().groupAlertBehavior).isEqualTo(Notification.GROUP_ALERT_ALL)
+    }
+
+    @Test
+    fun `on a phone left behind a plain card makes no sound`() {
+        whenever(preferences.get(BooleanKey.AlertCardsInNotificationBar)).thenReturn(true)
+        val card = AapsNotification(id = NotificationId.LOAN_NO_UPDATES, instanceKey = NotificationId.LOAN_NO_UPDATES.ordinal, text = "text", level = NotificationLevel.URGENT)
+        val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as AndroidNotificationManager
+
+        sut.show(card, "title")
+        val near = shadowOf(system).getNotification(card.instanceKey).groupAlertBehavior
+        whenever(pumpOwnership.isLeftBehind(any())).thenReturn(true)
+        sut.show(card, "title")
+        val away = shadowOf(system).getNotification(card.instanceKey).groupAlertBehavior
+
+        assertThat(near).isEqualTo(Notification.GROUP_ALERT_ALL)
+        assertThat(away).isNotEqualTo(Notification.GROUP_ALERT_ALL)
     }
 }

@@ -16,6 +16,7 @@ import app.aaps.core.interfaces.alerts.AlertSetting
 import app.aaps.core.interfaces.alerts.AlertSeverity
 import app.aaps.core.interfaces.alerts.AlertSound
 import app.aaps.core.interfaces.alerts.BgAlert
+import app.aaps.core.interfaces.alerts.CoreAlert
 import app.aaps.core.interfaces.alerts.SharedSilence
 import app.aaps.core.interfaces.alerts.SharedSilenceLink
 import app.aaps.core.interfaces.alerts.AlertStage
@@ -28,6 +29,7 @@ import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.awaitInitialized
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.di.ApplicationScope
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.AlarmSound
@@ -100,6 +102,7 @@ class AlertsImpl(
     private val rxBus: RxBus,
     private val dateUtil: DateUtil,
     private val soundPlayer: AlarmSoundPlayer,
+    private val pumpOwnership: PumpOwnership,
     // A provider: the Nightscout client behind it reaches much of the app, and is needed only when a silence is shared
     private val sharedSilenceLink: () -> SharedSilenceLink,
     @ApplicationScope private val appScope: CoroutineScope,
@@ -127,7 +130,9 @@ class AlertsImpl(
          * Its alarm screen stays open although it is quiet: the user started its action there and has to see how that
          * ends, or opened the screen. The next answer ends it.
          */
-        var held: Boolean = false
+        var held: Boolean = false,
+        /** It would ring, but the user left this phone behind. It rings when they are back, see [checkLeftBehind]. */
+        var waitsForUser: Boolean = false
     )
 
     /** [at] is when it was given, 0 in one stored before 2026-12-17. It is used only with a [stage]. */
@@ -221,7 +226,7 @@ class AlertsImpl(
      * sounded once. Not when it is silenced or dismissed, and not a kind that does not ring here.
      */
     private fun waits(entry: Entry): Boolean =
-        entry.card != null && entry.alert.severity != AlertSeverity.INFO && entry.silencedUntil <= dateUtil.now() && choiceFor(entry.alert).rings
+        entry.card != null && !entry.waitsForUser && entry.alert.severity != AlertSeverity.INFO && entry.silencedUntil <= dateUtil.now() && choiceFor(entry.alert).rings
 
     override fun pause(kinds: Collection<AlertKind>, until: Long): Unit = change {
         if (until <= dateUtil.now()) return@change
@@ -853,6 +858,29 @@ class AlertsImpl(
         endPauses(now)
     }
 
+    override fun checkLeftBehind(): Unit = change {
+        entries.values.toList().forEach { entry ->
+            val away = isLeftBehind(entry.alert)
+            when {
+                away && waits(entry)         -> {
+                    platform.withdrawn(entry.alert.source, entry.alert.key)
+                    showCard(entry, ring = false)
+                }
+
+                !away && entry.waitsForUser -> {
+                    entry.waitsForUser = false
+                    // Its time is over, and the watch rang it
+                    if (entry.alert.kind != CoreAlert.EAT_REMINDER) showCard(entry, ring = true)
+                }
+            }
+        }
+        showNextScreen()
+    }
+
+    /** Whether [alert] would ring on a phone the user left behind. An answer to a command given now is not such an alert. */
+    private fun isLeftBehind(alert: Alert): Boolean =
+        alert.severity != AlertSeverity.INFO && alert.kind !in ANSWERS_TO_COMMANDS && pumpOwnership.isLeftBehind(dateUtil.now())
+
     /** Caller holds [lock]. The pauses that are over end: what is active of their kinds rings. */
     private fun endPauses(now: Long) {
         val map = storedPauses()
@@ -1018,12 +1046,16 @@ class AlertsImpl(
             entry.silenceEnd = null
             return
         }
-        val quiet = choice == AlertChoice.SILENT
-        val paused = quiet && chosenFor(alert).rings
+        val leftBehind = choice.rings && isLeftBehind(alert)
+        val quiet = choice == AlertChoice.SILENT || leftBehind
+        val paused = choice == AlertChoice.SILENT && chosenFor(alert).rings
         // Rings as usual, alarm screen and chime included, but the phone and the watch only vibrate
         val vibrate = choice == AlertChoice.VIBRATE
         val silenced = entry.silencedUntil > dateUtil.now()
         val dismissed = silenced && entry.hidden
+        if (leftBehind && !silenced && !entry.waitsForUser)
+            aapsLogger.info(LTag.NOTIFICATION, "Alert ${alert.source}/${alert.key} makes no sound: the user is not near this phone")
+        entry.waitsForUser = leftBehind && !silenced
         val level = when {
             // A silent kind is never the alarm tier: an URGENT card is only the card of an alert that rings
             quiet && alert.severity != AlertSeverity.INFO -> NotificationLevel.IMPORTANT
@@ -1631,5 +1663,8 @@ class AlertsImpl(
 
         /** How long an answer tapped for an alert not raised yet waits for its raise. */
         const val PENDING_TAP_MINUTES = 2
+
+        /** They answer a command that somebody gave now, so somebody waits for them, also on a phone that seems left behind. */
+        val ANSWERS_TO_COMMANDS = setOf<AlertKind>(CoreAlert.COMMAND_FAILED, CoreAlert.BOLUS_FAILED, CoreAlert.BOLUS_CANCELLED, CoreAlert.CARBS_NOT_SAVED)
     }
 }

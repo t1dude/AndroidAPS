@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import app.aaps.core.interfaces.handover.PumpOwnership
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.AapsNotification
@@ -21,6 +22,7 @@ import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.notifications.SystemNotificationPlatform
 import app.aaps.core.interfaces.ui.IconsProvider
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.implementation.R
@@ -50,7 +52,9 @@ class AndroidSystemNotificationPlatform(
     // when a notification is actually shown or silenced.
     private val notificationHolder: () -> NotificationHolder,
     private val alarmNotificationManager: () -> AlarmNotificationManager,
-    private val alarmSoundPlayer: () -> AlarmSoundPlayer
+    private val alarmSoundPlayer: () -> AlarmSoundPlayer,
+    private val pumpOwnership: PumpOwnership,
+    private val dateUtil: DateUtil
 ) : SystemNotificationPlatform {
 
     /** instanceKey of the alarm currently owning [AlarmSoundPlayer.OWNER_INTERNAL], null when silent. */
@@ -204,7 +208,8 @@ class AndroidSystemNotificationPlatform(
             .setContentIntent(notificationHolder().openAppIntent())
             // The alert core decides what is heard, and this is a card of one that does not ring here: the channel's own
             // sound made a Silent kind ding.
-            .setSilent(n.id == NotificationId.ALERT)
+            // No sound either on a phone the user left behind
+            .setSilent(n.id == NotificationId.ALERT || pumpOwnership.isLeftBehind(dateUtil.now()))
         // No setVibrate or setSound here: since Android 8 the channel decides both, and these were
         // ignored (#5217). Audible alarms go through AlarmNotificationManager.
         // Keyed by instanceKey, which the registry also cancels by. For everything that cannot appear

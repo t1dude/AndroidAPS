@@ -1,9 +1,13 @@
 package app.aaps.implementation.handover
 
 import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.IDs
 import app.aaps.core.data.model.RM
+import app.aaps.core.data.model.SourceSensor
+import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.pump.defs.PumpType
+import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.handover.LOAN_PROTOCOL
@@ -61,6 +65,7 @@ import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyBlocking
 import org.mockito.kotlin.whenever
@@ -76,6 +81,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
     @Mock lateinit var activeSceneManager: ActiveSceneManager
     @Mock lateinit var sceneExecutor: SceneExecutor
     @Mock lateinit var loop: Loop
+    @Mock lateinit var alerts: Alerts
 
     private class FakeLink : LoanLink {
 
@@ -146,7 +152,7 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
         ownership = PhonePumpOwnership(store)
         coordinator = PhoneLoanCoordinator(
             aapsLogger, rh, config, dateUtil, rxBus, ownership, store, activePlugin, commandQueue, pumpSync, persistenceLayer, profileFunction, settings, preferences,
-            link, notificationManager, tddCalculator, LoanRecordMerger(persistenceLayer, store, aapsLogger), activeSceneManager, lazy { sceneExecutor }, lazy { loop }
+            link, notificationManager, tddCalculator, LoanRecordMerger(persistenceLayer, store, aapsLogger), activeSceneManager, lazy { sceneExecutor }, lazy { loop }, lazy { alerts }
         )
         coordinator.start()
     }
@@ -353,6 +359,45 @@ class PhoneLoanCoordinatorTest : TestBaseWithProfile() {
 
         eventually { coordinator.state.value as? PhoneLoanState.Home }
         verifyBlocking(handover) { take(null, false) }
+    }
+
+    @Test
+    fun `the phone counts as left behind when it hears neither the watch nor the sensor`() = runBlocking<Unit> {
+        val grant = lend()
+        coordinator.backMs = 0
+        val heard = dateUtil.now()
+        val later = heard + PhonePumpOwnership.LEFT_BEHIND_MS
+        assertThat(ownership.isLeftBehind(heard + 5 * 60_000L)).isFalse()
+        assertThat(ownership.isLeftBehind(later)).isTrue()
+
+        whenever(dateUtil.now()).thenReturn(later)
+        fromWatch(LoanSlot.RECORDS, LoanData.encode(LoanRecordBatch(grant.epoch, 1, 0)))
+
+        eventually { true.takeIf { !ownership.isLeftBehind(later) } }
+        verify(alerts, timeout(5_000)).checkLeftBehind()
+    }
+
+    @Test
+    fun `a new reading of the sensor shows that the user is near`() = runBlocking<Unit> {
+        val readings = MutableSharedFlow<List<GV>>(replay = 1)
+        whenever(persistenceLayer.observeChanges(GV::class)).thenReturn(readings)
+        startCoordinator()
+        lend()
+        val later = dateUtil.now() + PhonePumpOwnership.LEFT_BEHIND_MS
+        whenever(dateUtil.now()).thenReturn(later)
+        assertThat(ownership.isLeftBehind(later)).isTrue()
+
+        readings.emit(listOf(GV(timestamp = later - 10_000L, value = 100.0, raw = null, noise = null, trendArrow = TrendArrow.FLAT, sourceSensor = SourceSensor.UNKNOWN)))
+
+        val near = eventually { true.takeIf { !ownership.isLeftBehind(later) } }
+        assertThat(near).isTrue()
+    }
+
+    @Test
+    fun `a phone that has the pump is never left behind`() {
+        ownership.heardUser(0L)
+
+        assertThat(ownership.isLeftBehind(Long.MAX_VALUE)).isFalse()
     }
 
     @Test

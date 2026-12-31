@@ -20,6 +20,13 @@ interface PumpOwnership {
     val pumpComesBack: Boolean get() = false
 
     /**
+     * True when the user has probably left this phone behind: the watch has the pump, and the phone hears neither the
+     * watch nor the sensor, which is on the user's body. Its alarms make no sound then: nobody is there to answer them,
+     * and the watch has alarms of its own. A phone that still gets readings of the sensor is not left behind.
+     */
+    fun isLeftBehind(now: Long): Boolean = false
+
+    /**
      * True when [command] may go to the pump. While the pump changes hands the loan itself runs a few commands
      * ([handOff]): only a temp basal cancel and a status read pass then.
      */

@@ -6,6 +6,7 @@ import app.aaps.core.data.model.GV
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.R as InterfacesR
+import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
@@ -111,7 +112,8 @@ class PhoneLoanCoordinator(
     private val activeSceneManager: ActiveSceneManager,
     private val sceneExecutor: Lazy<SceneExecutor>,
     // Lazy: the loop needs the command queue, which needs the pump ownership
-    private val loop: Lazy<Loop>
+    private val loop: Lazy<Loop>,
+    private val alerts: Lazy<Alerts>
 ) : PhoneLoan {
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -139,6 +141,10 @@ class PhoneLoanCoordinator(
     private var lendingTimer: Job? = null
     private var noUpdatesTimer: Job? = null
     private var returnLateTimer: Job? = null
+    private var leftBehindTimer: Job? = null
+
+    /** After the user is back: the readings come first, so an alarm that is over does not ring. */
+    internal var backMs = BACK_MS
 
     /** The pump should be back on the phone this long after End, and after the start of a take. */
     internal var returnLateMs = RETURN_LATE_MS
@@ -153,6 +159,7 @@ class PhoneLoanCoordinator(
     fun start() {
         if (started) return
         started = true
+        heardUser()
         scope.launch { link.received.collect { onItem(it) } }
         scope.launch { rxBus.toFlow(EventData.LoanRequest::class).collect { onRequest(it) } }
         scope.launch { rxBus.toFlow(EventData.LoanStartRefused::class).collect { if (fresh(it.header)) _refusals.tryEmit(it.reason) } }
@@ -298,6 +305,8 @@ class PhoneLoanCoordinator(
         if (state is PhoneLoanState.Lent) armNoUpdates() else noUpdatesTimer?.cancel()
         if (state is PhoneLoanState.TakingBack) armReturnLate(state.epoch) else returnLateTimer?.cancel()
         if (state is PhoneLoanState.Home) _watchStatus.value = null
+        // What was kept quiet on a phone that seemed left behind may ring again
+        if (state is PhoneLoanState.TakingBack) heardUser(back = true)
         // The grant holds the keys of the pump: it stays no longer than it is needed
         if (state !is PhoneLoanState.Lending) scope.launch { link.clear(LoanSlot.GRANT) }
     }
@@ -309,6 +318,22 @@ class PhoneLoanCoordinator(
                 delay(NO_UPDATES_MS)
                 decide(PhoneLoanEvent.NoUpdatesTimedOut)
             }
+        }
+    }
+
+    /** The watch or the sensor was heard. When nothing more comes the phone was left behind, and what rings becomes quiet. */
+    private fun heardUser(back: Boolean = false) {
+        val now = dateUtil.now()
+        val wasLeftBehind = back || ownership.isLeftBehind(now)
+        ownership.heardUser(now)
+        if (wasLeftBehind) scope.launch {
+            delay(backMs)
+            alerts.value.checkLeftBehind()
+        }
+        leftBehindTimer?.cancel()
+        leftBehindTimer = scope.launch {
+            delay(PhonePumpOwnership.LEFT_BEHIND_MS)
+            alerts.value.checkLeftBehind()
         }
     }
 
@@ -332,6 +357,7 @@ class PhoneLoanCoordinator(
 
     private fun onPing(ping: EventData.LoanPing) {
         if (ping.header.protocol != LOAN_PROTOCOL) return
+        heardUser()
         send(EventData.LoanPong(header(_state.value.epoch), ping.pingId, phoneMayCommand = ownership.mayCommandPump))
     }
 
@@ -529,6 +555,7 @@ class PhoneLoanCoordinator(
     private suspend fun sendReadingsToWatch() {
         var lastSent = 0L
         persistenceLayer.observeChanges(GV::class).collect { changed ->
+            if (changed.any { it.isValid && it.timestamp > dateUtil.now() - READING_MAX_AGE_MS }) heardUser()
             if (ownership.current !is PhoneLoanState.Lent) return@collect
             val newest = changed.filter { it.isValid && it.timestamp > lastSent && it.timestamp > dateUtil.now() - READING_MAX_AGE_MS }.maxByOrNull { it.timestamp } ?: return@collect
             lastSent = newest.timestamp
@@ -539,6 +566,7 @@ class PhoneLoanCoordinator(
     // The slots of the watch
 
     private suspend fun onItem(item: LoanLink.Item) {
+        heardUser()
         try {
             when (item.slot) {
                 LoanSlot.RECORDS   -> LoanData.decodeBatch(item.text)?.let { onBatch(it) } ?: aapsLogger.error(LTag.PUMP, "AAPS on watch: a record batch could not be read")
@@ -706,6 +734,7 @@ class PhoneLoanCoordinator(
         private const val NO_UPDATES_MS = 30 * 60_000L
         private const val RETURN_LATE_MS = 60_000L
         private const val TAKE_CHECK_MS = 5_000L
+        private const val BACK_MS = 60_000L
         private const val PUMP_WORK_FRESH_MS = 30_000L
         private const val QUEUE_EMPTY_WAIT_MS = 60_000L
         private const val POLL_MS = 500L

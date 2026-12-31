@@ -384,6 +384,12 @@ interface Alerts {
     /** The pump says it is gone, or the user's action cleared it. Stops the sound, removes the card. */
     fun resolve(source: String, key: String)
 
+    /**
+     * The user may have left this phone behind, or is back ([app.aaps.core.interfaces.handover.PumpOwnership.isLeftBehind]):
+     * what rings becomes quiet, or what was kept quiet and is still on rings.
+     */
+    fun checkLeftBehind() = Unit
+
     /** The pump is removed, discarded or stopped: every alert of [source] ends. */
     fun resolveAll(source: String)
 
